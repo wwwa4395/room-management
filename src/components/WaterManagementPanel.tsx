@@ -8,6 +8,7 @@ import {
   getDefaultDateInMonth,
   getTodayIso,
 } from '../utils/dateUtils';
+import { ViDateInput } from './ViDateInput';
 
 interface WaterManagementPanelProps {
   month: MonthBlock;
@@ -193,14 +194,15 @@ export function WaterManagementPanel({
 
                 <div className="sm:col-span-4">
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    Ngày lấy
+                    Ngày lấy (dd/mm/yyyy)
                   </label>
-                  <input
-                    type="date"
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
+                  <div className="mt-1">
+                    <ViDateInput
+                      value={date}
+                      onChange={setDate}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    />
+                  </div>
                 </div>
 
                 <div className="sm:col-span-2">

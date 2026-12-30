@@ -10,6 +10,7 @@ import {
   getNextMonthFromLabel,
   toIsoDate,
 } from '../utils/dateUtils';
+import { ViDateInput } from './ViDateInput';
 
 interface CreateMonthModalProps {
   isOpen: boolean;
@@ -227,25 +228,27 @@ export function CreateMonthModal({
             <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Ngày bắt đầu chu kỳ
+                  Ngày bắt đầu chu kỳ (dd/mm/yyyy)
                 </label>
-                <input
-                  type="date"
-                  value={dateRangeStart}
-                  onChange={(e) => handleDateRangeChange(e.target.value, dateRangeEnd)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
+                <div className="mt-1">
+                  <ViDateInput
+                    value={dateRangeStart}
+                    onChange={(nextIso) => handleDateRangeChange(nextIso, dateRangeEnd)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Ngày kết thúc chu kỳ
+                  Ngày kết thúc chu kỳ (dd/mm/yyyy)
                 </label>
-                <input
-                  type="date"
-                  value={dateRangeEnd}
-                  onChange={(e) => handleDateRangeChange(dateRangeStart, e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
+                <div className="mt-1">
+                  <ViDateInput
+                    value={dateRangeEnd}
+                    onChange={(nextIso) => handleDateRangeChange(dateRangeStart, nextIso)}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  />
+                </div>
               </div>
             </div>
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
