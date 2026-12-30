@@ -1251,10 +1251,42 @@ function writeMonthBlock_(sheet, startRow, cfg) {
 }
 
 /**
- * Ghi các công thức chuẩn (ROUNDUP, SUM, SUMIFS) bằng setFormula/setFormulas
- * để hoạt động chính xác trên mọi locale Google Sheets (bao gồm Tiếng Việt vi_VN dùng dấu ';').
+ * Ghi các công thức chuẩn (ROUNDUP, SUM, SUMIFS) tương thích mọi locale Google Sheets.
+ * Tự động nhận diện dấu phân tách tham số (';' cho Tiếng Việt vi_VN, ',' cho en_US)
+ * và tự thử lại dấu còn lại nếu Google Sheets báo #ERROR!.
  */
 function applyBlockFormulas_(sheet, startRow) {
+  var ss = sheet.getParent();
+  var primarySep = getFormulaArgSep_(ss);
+  writeFormulasWithSep_(sheet, startRow, primarySep);
+  SpreadsheetApp.flush();
+
+  // Tự kiểm tra thực tế ô E và G (IF & SUMIFS); nếu vẫn #ERROR! thì tự đổi sang dấu phân tách còn lại
+  var firstMemberRow = startRow + 3;
+  var checkE = String(sheet.getRange(firstMemberRow, 5).getDisplayValue() || '');
+  var checkG = String(sheet.getRange(firstMemberRow + 1, 7).getDisplayValue() || '');
+  if (checkE.indexOf('#ERROR!') !== -1 || checkG.indexOf('#ERROR!') !== -1) {
+    var fallbackSep = primarySep === ';' ? ',' : ';';
+    writeFormulasWithSep_(sheet, startRow, fallbackSep);
+    SpreadsheetApp.flush();
+  }
+}
+
+function getFormulaArgSep_(ss) {
+  var locale = String(ss.getSpreadsheetLocale() || '').toLowerCase();
+  if (
+    locale.indexOf('en_') === 0 ||
+    locale.indexOf('ja_') === 0 ||
+    locale.indexOf('ko_') === 0 ||
+    locale.indexOf('zh_') === 0 ||
+    locale.indexOf('th_') === 0
+  ) {
+    return ',';
+  }
+  return ';';
+}
+
+function writeFormulasWithSep_(sheet, startRow, sep) {
   var headerRow = startRow;
   var billRow = startRow + 1;
   var firstMemberRow = startRow + 3;
@@ -1274,22 +1306,51 @@ function applyBlockFormulas_(sheet, startRow) {
     var isWaterMgr = WATER_MANAGERS.indexOf(name) !== -1;
 
     var elecFormula =
-      '=IF($B$' + totalRow + '=0,0,ROUNDUP($D$' + billRow + '*B' + r + '/$B$' + totalRow + ',0))';
+      '=IF($B$' +
+      totalRow +
+      '=0' +
+      sep +
+      '0' +
+      sep +
+      'ROUNDUP($D$' +
+      billRow +
+      '*B' +
+      r +
+      '/$B$' +
+      totalRow +
+      '))';
     var wifiFormula =
-      '=IF($D$' + totalRow + '=0,0,ROUNDUP($F$' + billRow + '*D' + r + '/$D$' + totalRow + ',0))';
+      '=IF($D$' +
+      totalRow +
+      '=0' +
+      sep +
+      '0' +
+      sep +
+      'ROUNDUP($F$' +
+      billRow +
+      '*D' +
+      r +
+      '/$D$' +
+      totalRow +
+      '))';
     efFormulas.push([elecFormula, wifiFormula]);
 
     if (isWaterMgr) {
       var bottlesFormula =
         '=SUMIFS(' +
         SHEET_WATER +
-        '!$E:$E,' +
+        '!$E:$E' +
+        sep +
         SHEET_WATER +
-        '!$B:$B,$A$' +
+        '!$B:$B' +
+        sep +
+        '$A$' +
         headerRow +
-        ',' +
+        sep +
         SHEET_WATER +
-        '!$D:$D,A' +
+        '!$D:$D' +
+        sep +
+        'A' +
         r +
         ')';
       sheet.getRange(r, 7).setFormula(bottlesFormula);
@@ -1302,8 +1363,8 @@ function applyBlockFormulas_(sheet, startRow) {
       : '=$G$' + totalRow + '*($H$' + billRow + '/5)';
     var cleaningFormula =
       name === ADMIN_MEMBER
-        ? '=ROUNDUP($B$' + billRow + '/7,0)-$B$' + billRow
-        : '=ROUNDUP($B$' + billRow + '/7,0)';
+        ? '=ROUNDUP($B$' + billRow + '/7)-$B$' + billRow
+        : '=ROUNDUP($B$' + billRow + '/7)';
     var totalFormula = '=E' + r + '+F' + r + '+H' + r + '+I' + r;
     hijFormulas.push([waterCostFormula, cleaningFormula, totalFormula]);
   }
