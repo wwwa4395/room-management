@@ -31,21 +31,12 @@ var ROW_LABEL_MEMBER_NOTES = 'Ghi chú riêng';
 // KHỞI TẠO 3 TAB CHUẨN & DỮ LIỆU THÁNG 12/2026
 // ============================================================================
 
-/**
- * Chạy hàm này 1 lần trong Apps Script Editor để tạo 3 tab chuẩn
- * và nạp dữ liệu khởi đầu kèm công thức thật cho Tháng 12/2026.
- * Không xóa hoặc đụng chạm bất kỳ tab lịch sử nào khác trong file.
- */
-function initSheets() {
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-
-  // 1. Tab Du_lieu_thang
+function ensureCoreSheetsExist_(ss) {
   var monthSheet = ss.getSheetByName(SHEET_MONTHS);
   if (!monthSheet) {
     monthSheet = ss.insertSheet(SHEET_MONTHS);
   }
 
-  // 2. Tab Lich_su_nuoc
   var waterSheet = ss.getSheetByName(SHEET_WATER);
   if (!waterSheet) {
     waterSheet = ss.insertSheet(SHEET_WATER);
@@ -60,7 +51,6 @@ function initSheets() {
     waterSheet.setColumnWidth(6, 165);
   }
 
-  // 3. Tab Audit_Log
   var auditSheet = ss.getSheetByName(SHEET_AUDIT);
   if (!auditSheet) {
     auditSheet = ss.insertSheet(SHEET_AUDIT);
@@ -79,9 +69,34 @@ function initSheets() {
     auditSheet.setColumnWidth(6, 260);
   }
 
-  // Kiểm tra và nạp Tháng 12/2026 nếu chưa có
+  return {
+    monthSheet: monthSheet,
+    waterSheet: waterSheet,
+    auditSheet: auditSheet,
+  };
+}
+
+/**
+ * Chạy hàm này 1 lần trong Apps Script Editor để tạo 3 tab chuẩn
+ * và nạp dữ liệu khởi đầu kèm công thức thật cho Tháng 12/2026.
+ * Không xóa hoặc đụng chạm bất kỳ tab lịch sử nào khác trong file.
+ * Nếu Tháng 12/2026 đã tồn tại từ bản cũ bị Google Sheets locale vi_VN
+ * tự đổi "Tháng 12/2026" thành Date hoặc lỗi #ERROR! ở công thức, hàm sẽ tự động sửa lại.
+ */
+function initSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheets = ensureCoreSheetsExist_(ss);
+  var monthSheet = sheets.monthSheet;
+  var waterSheet = sheets.waterSheet;
+  var auditSheet = sheets.auditSheet;
+
+  // Chuẩn hóa cột Tháng ở Lich_su_nuoc về dạng chuỗi thuần ('@') để SUMIFS khớp tuyệt đối
+  normalizeMonthTextColumn_(waterSheet, 2, 2);
+  normalizeMonthTextColumn_(auditSheet, 2, 2);
+
   var initialLabel = 'Tháng 12/2026';
   var existingBlock = findMonthBlockRow_(monthSheet, initialLabel);
+
   if (existingBlock === -1) {
     var lastRow = monthSheet.getLastRow();
     var startRow = lastRow === 0 ? 1 : lastRow + 3;
@@ -126,10 +141,9 @@ function initSheets() {
         ['W-202612-08', initialLabel, '2026-12-28', 'Minh', 1, '2026-12-28 18:40'],
       ];
       var waterStart = waterSheet.getLastRow() + 1;
-      var waterRange = waterSheet.getRange(waterStart, 1, seedWater.length, 6);
-      waterSheet.getRange(waterStart, 3, seedWater.length, 1).setNumberFormat('@');
+      waterSheet.getRange(waterStart, 2, seedWater.length, 2).setNumberFormat('@');
       waterSheet.getRange(waterStart, 6, seedWater.length, 1).setNumberFormat('@');
-      waterRange.setValues(seedWater);
+      waterSheet.getRange(waterStart, 1, seedWater.length, 6).setValues(seedWater);
     }
 
     appendAuditLog_(
@@ -140,6 +154,26 @@ function initSheets() {
       '-',
       'Tạo 3 tab chuẩn và nạp dữ liệu Tháng 12/2026 (chu kỳ 2026-12-01 → 2026-12-28)'
     );
+  } else {
+    // Tự sửa lỗi cho block cũ nếu A1 bị ép sang kiểu Date hoặc công thức bị #ERROR! do locale vi_VN
+    var aCell = monthSheet.getRange(existingBlock, 1);
+    aCell.setNumberFormat('@');
+    aCell.setValue(initialLabel);
+
+    var checkDisplay = monthSheet.getRange(existingBlock + 1, 5, 10, 8).getDisplayValues();
+    var hasFormulaError = false;
+    for (var r = 0; r < checkDisplay.length; r++) {
+      for (var c = 0; c < checkDisplay[r].length; c++) {
+        if (String(checkDisplay[r][c]).indexOf('#ERROR!') !== -1) {
+          hasFormulaError = true;
+          break;
+        }
+      }
+      if (hasFormulaError) break;
+    }
+    if (hasFormulaError) {
+      applyBlockFormulas_(monthSheet, existingBlock);
+    }
   }
 
   SpreadsheetApp.flush();
@@ -385,7 +419,8 @@ function handleAddWater_(payload) {
   var nowStr = formatNow_();
   var newId = 'W-' + new Date().getTime() + '-' + Math.floor(Math.random() * 1000);
   var nextRow = waterSheet.getLastRow() + 1;
-  waterSheet.getRange(nextRow, 3).setNumberFormat('@');
+  // Đặt định dạng text '@' cho cột B (Tháng), C (Ngày lấy), F (Thời gian) để không bị ép sang Date
+  waterSheet.getRange(nextRow, 2, 1, 2).setNumberFormat('@');
   waterSheet.getRange(nextRow, 6).setNumberFormat('@');
   waterSheet.getRange(nextRow, 1, 1, 6).setValues([[newId, monthLabel, dateStr, member, bottles, nowStr]]);
 
@@ -431,7 +466,9 @@ function handleDeleteWater_(payload) {
     return { ok: false, error: 'Không tìm thấy bản ghi nước để xóa.' };
   }
 
-  var values = waterSheet.getRange(2, 1, lastRow - 1, 6).getValues();
+  var range = waterSheet.getRange(2, 1, lastRow - 1, 6);
+  var values = range.getValues();
+  var displays = range.getDisplayValues();
   var targetRowIndex = -1;
   var deletedEntry = null;
 
@@ -440,7 +477,7 @@ function handleDeleteWater_(payload) {
       targetRowIndex = i + 2;
       deletedEntry = {
         id: String(values[i][0]).trim(),
-        monthLabel: String(values[i][1]).trim(),
+        monthLabel: formatMonthLabelCell_(values[i][1], displays[i][1]),
         date: formatCellDateIso_(values[i][2]),
         member: String(values[i][3]).trim(),
         bottles: Number(values[i][4]) || 0,
@@ -998,8 +1035,9 @@ function handleCreateMonth_(payload) {
   if (!check.ok) return check;
 
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var monthSheet = getRequiredSheet_(ss, SHEET_MONTHS);
-  var auditSheet = getRequiredSheet_(ss, SHEET_AUDIT);
+  var sheets = ensureCoreSheetsExist_(ss);
+  var monthSheet = sheets.monthSheet;
+  var auditSheet = sheets.auditSheet;
 
   var monthLabel = String(payload.monthLabel || '').trim();
   var actor = String(payload.actor || ADMIN_MEMBER).trim();
@@ -1086,6 +1124,8 @@ function handleCreateMonth_(payload) {
 
 // ============================================================================
 // GHI BLOCK THÁNG VỚI CÔNG THỨC THẬT CỦA GOOGLE SHEETS
+// (Tách riêng setValues cho ô Input và setFormula/setFormulas cho ô Công thức
+//  để tương thích tuyệt đối với cả Google Sheets locale Việt Nam vi_VN và US!)
 // ============================================================================
 
 function writeMonthBlock_(sheet, startRow, cfg) {
@@ -1096,11 +1136,10 @@ function writeMonthBlock_(sheet, startRow, cfg) {
   var lastMemberRow = firstMemberRow + MEMBERS.length - 1;
   var totalRow = lastMemberRow + 1; // R+10
   var dateRangeRow = totalRow + 1; // R+11
-  var monthNoteRow = totalRow + 2; // R+12
-  var memberNotesHeaderRow = totalRow + 3; // R+13
   var memberNotesRow = totalRow + 4; // R+14
 
-  // Row R: Metadata & Trạng thái tháng (Input: C, E, G)
+  // Row R: Metadata & Trạng thái tháng (Đặt định dạng '@' cho A{R} để không bị ép sang Date!)
+  sheet.getRange(headerRow, 1).setNumberFormat('@');
   sheet
     .getRange(headerRow, 1, 1, 12)
     .setValues([
@@ -1120,9 +1159,9 @@ function writeMonthBlock_(sheet, startRow, cfg) {
       ],
     ]);
 
-  // Row R+1: Dữ liệu đầu vào hóa đơn (Input: B, D, F, H; Formula: J, L)
+  // Row R+1: Dữ liệu đầu vào hóa đơn (Input: B, D, F, H; Formula: J, L ghi riêng bằng setFormula)
   sheet
-    .getRange(billRow, 1, 1, 12)
+    .getRange(billRow, 1, 1, 9)
     .setValues([
       [
         'Tiền vệ sinh',
@@ -1134,11 +1173,9 @@ function writeMonthBlock_(sheet, startRow, cfg) {
         'Đơn giá nước',
         cfg.waterUnitPrice,
         'Tổng bình',
-        '=G' + totalRow,
-        'Tổng tiền nước',
-        '=J' + billRow + '*H' + billRow,
       ],
     ]);
+  sheet.getRange(billRow, 11).setValue('Tổng tiền nước');
 
   // Row R+2: Tiêu đề cột bảng chi tiết
   sheet
@@ -1160,87 +1197,31 @@ function writeMonthBlock_(sheet, startRow, cfg) {
       ],
     ]);
 
-  // Rows R+3 .. R+9: 7 thành viên (Input: B, C, D, K, L; Formula: E, F, G, H, I, J)
-  var memberRows = [];
+  // Rows R+3 .. R+9: Ghi phần Input (Cols A..D và Cols K..L) bằng setValues
+  var leftInputs = [];
+  var rightInputs = [];
   for (var idx = 0; idx < MEMBERS.length; idx++) {
     var name = MEMBERS[idx];
-    var r = firstMemberRow + idx;
     var days =
       cfg.memberDays && typeof cfg.memberDays[name] === 'number'
         ? cfg.memberDays[name]
         : cfg.defaultDays;
-
-    var elecFormula =
-      '=IF($B$' + totalRow + '=0,0,ROUNDUP($D$' + billRow + '*B' + r + '/$B$' + totalRow + ',0))';
-    var wifiFormula =
-      '=IF($D$' + totalRow + '=0,0,ROUNDUP($F$' + billRow + '*D' + r + '/$D$' + totalRow + ',0))';
-
-    var isWaterMgr = WATER_MANAGERS.indexOf(name) !== -1;
-    var bottlesFormula = isWaterMgr
-      ? '=SUMIFS(' +
-        SHEET_WATER +
-        '!$E:$E,' +
-        SHEET_WATER +
-        '!$B:$B,$A$' +
-        headerRow +
-        ',' +
-        SHEET_WATER +
-        '!$D:$D,A' +
-        r +
-        ')'
-      : 0;
-
-    var waterCostFormula = isWaterMgr
-      ? '=-G' + r + '*$H$' + billRow
-      : '=$G$' + totalRow + '*($H$' + billRow + '/5)';
-
-    var cleaningFormula =
-      name === ADMIN_MEMBER
-        ? '=ROUNDUP($B$' + billRow + '/7,0)-$B$' + billRow
-        : '=ROUNDUP($B$' + billRow + '/7,0)';
-
-    var totalFormula = '=E' + r + '+F' + r + '+H' + r + '+I' + r;
-
-    memberRows.push([
-      name,
-      days,
-      '',
-      cfg.defaultWifiDays,
-      elecFormula,
-      wifiFormula,
-      bottlesFormula,
-      waterCostFormula,
-      cleaningFormula,
-      totalFormula,
-      'Chưa đóng',
-      '',
-    ]);
+    leftInputs.push([name, days, '', cfg.defaultWifiDays]);
+    rightInputs.push(['Chưa đóng', '']);
   }
 
-  // Đặt định dạng text cho cột Ngày vắng (C) và Thời điểm báo CK (L)
   sheet.getRange(firstMemberRow, 3, MEMBERS.length, 1).setNumberFormat('@');
   sheet.getRange(firstMemberRow, 12, MEMBERS.length, 1).setNumberFormat('@');
-  sheet.getRange(firstMemberRow, 1, MEMBERS.length, 12).setValues(memberRows);
+  sheet.getRange(firstMemberRow, 1, MEMBERS.length, 4).setValues(leftInputs);
+  sheet.getRange(firstMemberRow, 11, MEMBERS.length, 2).setValues(rightInputs);
 
-  // Row R+10: Dòng tổng cộng
-  sheet
-    .getRange(totalRow, 1, 1, 12)
-    .setValues([
-      [
-        'TỔNG CỘNG',
-        '=SUM(B' + firstMemberRow + ':B' + lastMemberRow + ')',
-        '',
-        '=SUM(D' + firstMemberRow + ':D' + lastMemberRow + ')',
-        '=SUM(E' + firstMemberRow + ':E' + lastMemberRow + ')',
-        '=SUM(F' + firstMemberRow + ':F' + lastMemberRow + ')',
-        '=SUM(G' + firstMemberRow + ':G' + lastMemberRow + ')',
-        '=SUM(H' + firstMemberRow + ':H' + lastMemberRow + ')',
-        '=SUM(I' + firstMemberRow + ':I' + lastMemberRow + ')',
-        '=SUM(J' + firstMemberRow + ':J' + lastMemberRow + ')',
-        '',
-        '',
-      ],
-    ]);
+  // Row R+10: Nhãn dòng tổng cộng
+  sheet.getRange(totalRow, 1).setValue('TỔNG CỘNG');
+  sheet.getRange(totalRow, 3).setValue('');
+  sheet.getRange(totalRow, 11, 1, 2).setValues([['', '']]);
+
+  // Ghi toàn bộ ô Công thức thật bằng setFormula / setFormulas (chuẩn US -> Sheets tự dịch sang vi_VN)
+  applyBlockFormulas_(sheet, startRow);
 
   // Rows R+11 .. R+14: Giới hạn Date Picker & Ghi chú quản lý
   var fallbackRange = getFallbackDateRange_(cfg.monthLabel, cfg.defaultDays);
@@ -1267,6 +1248,82 @@ function writeMonthBlock_(sheet, startRow, cfg) {
   sheet
     .getRange(headerRow, 1, memberNotesRow - headerRow + 1, 12)
     .setBorder(true, true, true, true, true, true, '#cbd5e1', SpreadsheetApp.BorderStyle.SOLID);
+}
+
+/**
+ * Ghi các công thức chuẩn (ROUNDUP, SUM, SUMIFS) bằng setFormula/setFormulas
+ * để hoạt động chính xác trên mọi locale Google Sheets (bao gồm Tiếng Việt vi_VN dùng dấu ';').
+ */
+function applyBlockFormulas_(sheet, startRow) {
+  var headerRow = startRow;
+  var billRow = startRow + 1;
+  var firstMemberRow = startRow + 3;
+  var lastMemberRow = firstMemberRow + MEMBERS.length - 1;
+  var totalRow = lastMemberRow + 1;
+
+  // Row R+1 formulas: Tổng bình (J) & Tổng tiền nước (L)
+  sheet.getRange(billRow, 10).setFormula('=G' + totalRow);
+  sheet.getRange(billRow, 12).setFormula('=J' + billRow + '*H' + billRow);
+
+  // Member formulas: Cols E..F (điện nước, Wifi) và Cols H..J (nước uống, vệ sinh, tổng)
+  var efFormulas = [];
+  var hijFormulas = [];
+  for (var idx = 0; idx < MEMBERS.length; idx++) {
+    var name = MEMBERS[idx];
+    var r = firstMemberRow + idx;
+    var isWaterMgr = WATER_MANAGERS.indexOf(name) !== -1;
+
+    var elecFormula =
+      '=IF($B$' + totalRow + '=0,0,ROUNDUP($D$' + billRow + '*B' + r + '/$B$' + totalRow + ',0))';
+    var wifiFormula =
+      '=IF($D$' + totalRow + '=0,0,ROUNDUP($F$' + billRow + '*D' + r + '/$D$' + totalRow + ',0))';
+    efFormulas.push([elecFormula, wifiFormula]);
+
+    if (isWaterMgr) {
+      var bottlesFormula =
+        '=SUMIFS(' +
+        SHEET_WATER +
+        '!$E:$E,' +
+        SHEET_WATER +
+        '!$B:$B,$A$' +
+        headerRow +
+        ',' +
+        SHEET_WATER +
+        '!$D:$D,A' +
+        r +
+        ')';
+      sheet.getRange(r, 7).setFormula(bottlesFormula);
+    } else {
+      sheet.getRange(r, 7).setValue(0);
+    }
+
+    var waterCostFormula = isWaterMgr
+      ? '=-G' + r + '*$H$' + billRow
+      : '=$G$' + totalRow + '*($H$' + billRow + '/5)';
+    var cleaningFormula =
+      name === ADMIN_MEMBER
+        ? '=ROUNDUP($B$' + billRow + '/7,0)-$B$' + billRow
+        : '=ROUNDUP($B$' + billRow + '/7,0)';
+    var totalFormula = '=E' + r + '+F' + r + '+H' + r + '+I' + r;
+    hijFormulas.push([waterCostFormula, cleaningFormula, totalFormula]);
+  }
+
+  sheet.getRange(firstMemberRow, 5, MEMBERS.length, 2).setFormulas(efFormulas);
+  sheet.getRange(firstMemberRow, 8, MEMBERS.length, 3).setFormulas(hijFormulas);
+
+  // Total row formulas (R+10)
+  sheet.getRange(totalRow, 2).setFormula('=SUM(B' + firstMemberRow + ':B' + lastMemberRow + ')');
+  sheet.getRange(totalRow, 4).setFormula('=SUM(D' + firstMemberRow + ':D' + lastMemberRow + ')');
+  sheet.getRange(totalRow, 5, 1, 6).setFormulas([
+    [
+      '=SUM(E' + firstMemberRow + ':E' + lastMemberRow + ')',
+      '=SUM(F' + firstMemberRow + ':F' + lastMemberRow + ')',
+      '=SUM(G' + firstMemberRow + ':G' + lastMemberRow + ')',
+      '=SUM(H' + firstMemberRow + ':H' + lastMemberRow + ')',
+      '=SUM(I' + firstMemberRow + ':I' + lastMemberRow + ')',
+      '=SUM(J' + firstMemberRow + ':J' + lastMemberRow + ')',
+    ],
+  ]);
 }
 
 function writeBlockExtraRows_(sheet, dateRangeRow, extra) {
@@ -1331,8 +1388,7 @@ function writeBlockExtraRows_(sheet, dateRangeRow, extra) {
 
 /**
  * Đảm bảo 4 dòng mở rộng (Giới hạn ngày + Ghi chú) tồn tại ngay dưới dòng TỔNG CỘNG (R+10).
- * Tương thích ngược hoàn toàn với block cũ chỉ có 11 dòng (R..R+10):
- * nếu phía dưới có block tháng khác, tự động chèn 4 dòng mới (Google Sheets tự dịch công thức block dưới).
+ * Tương thích ngược hoàn toàn với block cũ chỉ có 11 dòng (R..R+10).
  */
 function ensureBlockExtraRows_(sheet, startRow, parsedBlock) {
   var existing = locateBlockExtraRows_(sheet, startRow);
@@ -1348,13 +1404,14 @@ function ensureBlockExtraRows_(sheet, startRow, parsedBlock) {
   var targetDateRangeRow = totalRow + 1;
   var lastRow = sheet.getLastRow();
 
-  // Kiểm tra xem ngay sau totalRow (R+11..R+14) có đang đụng block khác hay dữ liệu không
   if (lastRow > totalRow) {
     var checkCount = Math.min(4, lastRow - totalRow);
-    var nextColA = sheet.getRange(totalRow + 1, 1, checkCount, 1).getValues();
+    var nextRange = sheet.getRange(totalRow + 1, 1, checkCount, 1);
+    var nextColA = nextRange.getValues();
+    var nextDisplayA = nextRange.getDisplayValues();
     var hasCollision = false;
     for (var i = 0; i < nextColA.length; i++) {
-      var label = String(nextColA[i][0] || '').trim();
+      var label = formatMonthLabelCell_(nextColA[i][0], nextDisplayA[i][0]);
       if (
         label &&
         label !== ROW_LABEL_DATE_RANGE &&
@@ -1398,12 +1455,14 @@ function locateBlockExtraRows_(sheet, startRow) {
   if (lastRow <= totalRow) return result;
 
   var scanLimit = Math.min(lastRow - totalRow, 6);
-  var colA = sheet.getRange(totalRow + 1, 1, scanLimit, 1).getValues();
+  var scanRange = sheet.getRange(totalRow + 1, 1, scanLimit, 1);
+  var colA = scanRange.getValues();
+  var displayA = scanRange.getDisplayValues();
   var consecutiveEmpty = 0;
 
   for (var i = 0; i < colA.length; i++) {
     var rowNum = totalRow + 1 + i;
-    var label = String(colA[i][0] || '').trim();
+    var label = formatMonthLabelCell_(colA[i][0], displayA[i][0]);
     if (!label) {
       consecutiveEmpty++;
       if (consecutiveEmpty >= 2) break;
@@ -1438,9 +1497,11 @@ function readAllData_() {
 
   var months = [];
   if (monthSheet && monthSheet.getLastRow() > 0) {
-    var colA = monthSheet.getRange(1, 1, monthSheet.getLastRow(), 1).getValues();
+    var colARange = monthSheet.getRange(1, 1, monthSheet.getLastRow(), 1);
+    var colA = colARange.getValues();
+    var displayA = colARange.getDisplayValues();
     for (var r = 0; r < colA.length; r++) {
-      var val = String(colA[r][0] || '').trim();
+      var val = formatMonthLabelCell_(colA[r][0], displayA[r][0]);
       if (MONTH_LABEL_REGEX.test(val)) {
         months.push(parseMonthBlock_(monthSheet, r + 1));
       }
@@ -1459,12 +1520,14 @@ function readAllData_() {
 
 function parseMonthBlock_(sheet, startRow) {
   var coreHeight = 3 + MEMBERS.length; // Header + Bills + ColHeaders + 7 Members = 10 rows
-  var values = sheet.getRange(startRow, 1, coreHeight, 12).getValues();
+  var coreRange = sheet.getRange(startRow, 1, coreHeight, 12);
+  var values = coreRange.getValues();
+  var displays = coreRange.getDisplayValues();
 
   var metaRow = values[0];
   var billRow = values[1];
 
-  var monthLabel = String(metaRow[0] || '').trim();
+  var monthLabel = formatMonthLabelCell_(metaRow[0], displays[0][0]);
   var rawStatus = String(metaRow[2] || 'Đang mở').trim();
   var status = rawStatus === 'Đã khóa sổ' ? 'Đã khóa sổ' : 'Đang mở';
   var defaultDays = Number(metaRow[4]) || 28;
@@ -1550,7 +1613,9 @@ function parseMonthBlock_(sheet, startRow) {
 function readWaterLogs_(sheet) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  var values = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
+  var range = sheet.getRange(2, 1, lastRow - 1, 6);
+  var values = range.getValues();
+  var displays = range.getDisplayValues();
   var out = [];
   for (var i = 0; i < values.length; i++) {
     var row = values[i];
@@ -1558,7 +1623,7 @@ function readWaterLogs_(sheet) {
     if (!id) continue;
     out.push({
       id: id,
-      monthLabel: String(row[1] || '').trim(),
+      monthLabel: formatMonthLabelCell_(row[1], displays[i][1]),
       date: formatCellDateIso_(row[2]),
       member: String(row[3] || '').trim(),
       bottles: Number(row[4]) || 0,
@@ -1571,14 +1636,16 @@ function readWaterLogs_(sheet) {
 function readAuditLogs_(sheet) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
-  var values = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
+  var range = sheet.getRange(2, 1, lastRow - 1, 6);
+  var values = range.getValues();
+  var displays = range.getDisplayValues();
   var out = [];
   for (var i = 0; i < values.length; i++) {
     var row = values[i];
     if (!row[0] && !row[3]) continue;
     out.push({
       timestamp: formatCellText_(row[0]),
-      monthLabel: String(row[1] || '').trim(),
+      monthLabel: formatMonthLabelCell_(row[1], displays[i][1]),
       actor: String(row[2] || '').trim(),
       category: String(row[3] || '').trim(),
       oldValue: formatCellText_(row[4]),
@@ -1598,6 +1665,45 @@ function createEmptyMemberNotes_() {
     obj[MEMBERS[i]] = '';
   }
   return obj;
+}
+
+/**
+ * Xử lý trường hợp Google Sheets (đặc biệt locale vi_VN) tự động chuyển
+ * chuỗi "Tháng 12/2026" thành đối tượng Date (01/12/2026).
+ */
+function formatMonthLabelCell_(val, displayVal) {
+  var disp = String(displayVal || '').trim();
+  if (MONTH_LABEL_REGEX.test(disp)) {
+    return disp;
+  }
+  if (val instanceof Date) {
+    var tz = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || 'Asia/Ho_Chi_Minh';
+    var mm = Utilities.formatDate(val, tz, 'MM');
+    var yyyy = Utilities.formatDate(val, tz, 'yyyy');
+    return 'Tháng ' + mm + '/' + yyyy;
+  }
+  return String(val === null || val === undefined ? '' : val).trim();
+}
+
+function normalizeMonthTextColumn_(sheet, colIndex, startRow) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow < startRow) return;
+  var range = sheet.getRange(startRow, colIndex, lastRow - startRow + 1, 1);
+  var vals = range.getValues();
+  var disps = range.getDisplayValues();
+  var needsUpdate = false;
+  var fixed = [];
+  for (var i = 0; i < vals.length; i++) {
+    var lbl = formatMonthLabelCell_(vals[i][0], disps[i][0]);
+    if (vals[i][0] instanceof Date) {
+      needsUpdate = true;
+    }
+    fixed.push([lbl]);
+  }
+  if (needsUpdate) {
+    range.setNumberFormat('@');
+    range.setValues(fixed);
+  }
 }
 
 function verifyAdminKey_(providedKey) {
@@ -1624,9 +1730,12 @@ function findMonthBlockRow_(sheet, monthLabel) {
   var lastRow = sheet.getLastRow();
   if (lastRow === 0) return -1;
   var target = String(monthLabel || '').trim().toLowerCase();
-  var colA = sheet.getRange(1, 1, lastRow, 1).getValues();
+  var colARange = sheet.getRange(1, 1, lastRow, 1);
+  var colA = colARange.getValues();
+  var displayA = colARange.getDisplayValues();
   for (var r = 0; r < colA.length; r++) {
-    if (String(colA[r][0] || '').trim().toLowerCase() === target) {
+    var label = formatMonthLabelCell_(colA[r][0], displayA[r][0]).toLowerCase();
+    if (label === target) {
       return r + 1;
     }
   }
@@ -1643,7 +1752,7 @@ function getRequiredSheet_(ss, name) {
 
 function appendAuditLog_(sheet, monthLabel, actor, category, oldValue, newValue) {
   var nextRow = sheet.getLastRow() + 1;
-  sheet.getRange(nextRow, 1).setNumberFormat('@');
+  sheet.getRange(nextRow, 1, 1, 2).setNumberFormat('@');
   sheet
     .getRange(nextRow, 1, 1, 6)
     .setValues([[formatNow_(), monthLabel, actor, category, String(oldValue), String(newValue)]]);
