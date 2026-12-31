@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CalendarPlus, CalendarRange, Loader2, X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { DEFAULT_NEW_MONTH_VALUES } from '../constants/room';
 import type { BillsInput } from '../types';
 import { formatVnd } from '../utils/calculations';
@@ -10,6 +10,7 @@ import {
   getNextMonthFromLabel,
   toIsoDate,
 } from '../utils/dateUtils';
+import { useModalA11y } from './useModalA11y';
 import { ViDateInput } from './ViDateInput';
 
 interface CreateMonthModalProps {
@@ -24,6 +25,9 @@ interface CreateMonthModalProps {
   ) => Promise<void>;
 }
 
+const fieldClass =
+  'mt-1 min-h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs font-medium text-[var(--color-foreground)] tabular-nums sm:min-h-9';
+
 export function CreateMonthModal({
   isOpen,
   existingMonthLabels,
@@ -31,6 +35,7 @@ export function CreateMonthModal({
   onClose,
   onCreate,
 }: CreateMonthModalProps) {
+  const dialogRef = useModalA11y(isOpen, onClose);
   const next = getNextMonthFromLabel(latestMonthLabel);
 
   const [month, setMonth] = useState(next.month);
@@ -106,11 +111,11 @@ export function CreateMonthModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (isDuplicate) {
-      setError(`${candidateLabel} đã tồn tại. Vui lòng chọn tháng khác.`);
+      setError(`${candidateLabel} đã tồn tại.`);
       return;
     }
     if (isInvalidRange) {
-      setError('Ngày kết thúc chu kỳ phải lớn hơn hoặc bằng ngày bắt đầu.');
+      setError('Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.');
       return;
     }
 
@@ -139,42 +144,52 @@ export function CreateMonthModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-month-title"
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 shadow-lg sm:p-6"
+      >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300">
-              <CalendarPlus className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Tạo tháng mới (thủ công)
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Nối block mới xuống cuối tab Du_lieu_thang (cách 2 dòng trống) kèm công thức thật.
-              </p>
-            </div>
+          <div>
+            <h2
+              id="create-month-title"
+              className="text-base font-semibold text-[var(--color-foreground)]"
+            >
+              Tạo tháng mới
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)]">
+              Nối block mới trên Google Sheets kèm công thức tự động.
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-            aria-label="Đóng"
+            className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+            aria-label="Đóng hộp thoại tạo tháng mới"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tháng
               </label>
               <select
                 value={month}
                 onChange={(e) => handleMonthOrYearChange(Number(e.target.value), year)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               >
                 {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
                   <option key={m} value={m}>
@@ -184,7 +199,7 @@ export function CreateMonthModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Năm
               </label>
               <input
@@ -195,31 +210,29 @@ export function CreateMonthModal({
                 onChange={(e) =>
                   handleMonthOrYearChange(month, Number(e.target.value) || next.year)
                 }
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
             </div>
           </div>
 
           <div
-            className={`rounded-xl border px-3.5 py-2.5 text-sm ${
+            className={`rounded-lg border px-3 py-2 text-xs tabular-nums ${
               isDuplicate
-                ? 'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
-                : 'border-teal-200 bg-teal-50/70 text-teal-800 dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-200'
+                ? 'border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] text-[var(--color-destructive)]'
+                : 'border-[var(--color-primary-border)] bg-[var(--color-primary-tint)] text-[#1E40AF] dark:text-[#93C5FD]'
             }`}
           >
-            Tên block sẽ tạo: <strong>{candidateLabel}</strong>
-            {isDuplicate && ' — Tháng này đã tồn tại!'}
+            Block tạo mới: <strong>{candidateLabel}</strong>
+            {isDuplicate && ' — Đã tồn tại'}
           </div>
 
-          {/* Giới hạn Date Picker ngày vắng cho chu kỳ tháng mới */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <CalendarRange className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                <span>Giới hạn chu kỳ chọn ngày vắng</span>
-              </div>
+          <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/60 p-3.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-[var(--color-foreground)]">
+                Giới hạn ngày vắng
+              </span>
               {rangeDays > 0 && (
-                <span className="rounded-md bg-teal-100 px-2 py-0.5 text-[11px] font-bold text-teal-800 dark:bg-teal-900/50 dark:text-teal-300">
+                <span className="font-semibold text-[#047857] tabular-nums dark:text-[#34D399]">
                   {rangeDays} ngày
                 </span>
               )}
@@ -227,56 +240,53 @@ export function CreateMonthModal({
 
             <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Ngày bắt đầu chu kỳ (dd/mm/yyyy)
+                <label className="block text-[11px] text-[var(--color-muted-foreground)]">
+                  Từ ngày (dd/mm/yyyy)
                 </label>
                 <div className="mt-1">
                   <ViDateInput
                     value={dateRangeStart}
                     onChange={(nextIso) => handleDateRangeChange(nextIso, dateRangeEnd)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="min-h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-foreground)]"
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Ngày kết thúc chu kỳ (dd/mm/yyyy)
+                <label className="block text-[11px] text-[var(--color-muted-foreground)]">
+                  Đến ngày (dd/mm/yyyy)
                 </label>
                 <div className="mt-1">
                   <ViDateInput
                     value={dateRangeEnd}
                     onChange={(nextIso) => handleDateRangeChange(dateRangeStart, nextIso)}
-                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="min-h-9 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-foreground)]"
                   />
                 </div>
               </div>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              Hỗ trợ cả chu kỳ vắt qua 2 tháng dương lịch (VD: 26/11 → 25/12). Tự gợi ý Số ngày ở mặc định theo số ngày trong khoảng.
-            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tiền điện, nước (nghìn đồng)
               </label>
               <input
                 type="number"
                 step="0.001"
                 min="0"
-                placeholder="0 (có thể nhập sau)"
+                placeholder="0"
                 value={electricityWaterFee}
                 onChange={(e) => setElectricityWaterFee(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
                 = {formatVnd(Number(electricityWaterFee) || 0)}
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tiền Wifi (nghìn đồng)
               </label>
               <input
@@ -285,15 +295,15 @@ export function CreateMonthModal({
                 min="0"
                 value={wifiFee}
                 onChange={(e) => setWifiFee(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
                 = {formatVnd(Number(wifiFee) || 0)}
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tiền vệ sinh (nghìn đồng)
               </label>
               <input
@@ -302,15 +312,15 @@ export function CreateMonthModal({
                 min="0"
                 value={cleaningFee}
                 onChange={(e) => setCleaningFee(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                = {formatVnd(Number(cleaningFee) || 0)} (trừ cố định ở Khang)
+              <p className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                = {formatVnd(Number(cleaningFee) || 0)} (Khang ứng)
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Đơn giá nước / bình (nghìn đồng)
               </label>
               <input
@@ -319,15 +329,15 @@ export function CreateMonthModal({
                 min="0"
                 value={waterUnitPrice}
                 onChange={(e) => setWaterUnitPrice(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
                 = {formatVnd(Number(waterUnitPrice) || 0)} / bình
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Số ngày ở mặc định
               </label>
               <input
@@ -336,28 +346,28 @@ export function CreateMonthModal({
                 max="62"
                 value={defaultDays}
                 onChange={(e) => setDefaultDays(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
-              <div className="mt-1 flex flex-wrap gap-1.5">
+              <div className="mt-1.5 flex gap-1.5">
                 {[28, 30, 31].map((d) => (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setDefaultDays(String(d))}
-                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                    className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium tabular-nums transition ${
                       Number(defaultDays) === d
-                        ? 'bg-teal-600 text-white'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                        ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                        : 'border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]'
                     }`}
                   >
-                    {d} ngày
+                    {d}
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Số ngày Wifi mặc định
               </label>
               <input
@@ -366,31 +376,31 @@ export function CreateMonthModal({
                 max="31"
                 value={defaultWifiDays}
                 onChange={(e) => setDefaultWifiDays(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                className={fieldClass}
               />
             </div>
           </div>
 
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <div className="rounded-lg border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] px-3 py-2 text-xs text-[var(--color-destructive)]">
               {error}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-1">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="min-h-10 rounded-lg border border-[var(--color-border)] px-3.5 py-2 text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)] sm:min-h-9"
             >
               Hủy
             </button>
             <button
               type="submit"
               disabled={submitting || isDuplicate || isInvalidRange}
-              className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-teal-700 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-semibold text-[var(--color-on-accent)] transition hover:bg-[var(--color-accent-hover)] disabled:opacity-45 sm:min-h-9"
             >
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
               Tạo {candidateLabel}
             </button>
           </div>

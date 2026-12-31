@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   buildMonthCalendarGrid,
@@ -20,6 +21,8 @@ interface ViDateInputProps {
 }
 
 const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const POPOVER_WIDTH = 276;
+const POPOVER_EST_HEIGHT = 324;
 
 function parseViInputToIso(raw: string): string | null {
   const trimmed = raw.trim();
@@ -36,6 +39,8 @@ function parseViInputToIso(raw: string): string | null {
 /**
  * Custom Vietnamese date input that ALWAYS displays and accepts dd/mm/yyyy
  * regardless of the user's OS/browser locale, while emitting YYYY-MM-DD.
+ * Renders the calendar popover in a document.body portal so parent overflow-hidden
+ * or scrollable modals never clip it.
  */
 export function ViDateInput({
   value,
@@ -46,16 +51,18 @@ export function ViDateInput({
   id,
 }: ViDateInputProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
   const [textValue, setTextValue] = useState(() =>
     value && parseIsoDate(value) ? formatIsoToFullVi(value) : '',
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [coords, setCoords] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
 
   const initialParsed = parseIsoDate(value) ?? parseIsoDate(getTodayIso())!;
   const [viewYear, setViewYear] = useState(initialParsed.year);
   const [viewMonth, setViewMonth] = useState(initialParsed.month);
 
-  // Sync displayed text & calendar month whenever external value changes
   useEffect(() => {
     if (value && parseIsoDate(value)) {
       setTextValue(formatIsoToFullVi(value));
@@ -67,24 +74,59 @@ export function ViDateInput({
     }
   }, [value]);
 
-  // Close popover on click outside or Escape
+  const updatePopoverPosition = useCallback(() => {
+    const trigger = containerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const gap = 6;
+    const margin = 8;
+
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+
+    let top = rect.bottom + gap;
+    if (spaceBelow < POPOVER_EST_HEIGHT + margin && spaceAbove > spaceBelow) {
+      top = Math.max(margin, rect.top - POPOVER_EST_HEIGHT - gap);
+    } else if (top + POPOVER_EST_HEIGHT > window.innerHeight - margin) {
+      top = Math.max(margin, window.innerHeight - POPOVER_EST_HEIGHT - margin);
+    }
+
+    const left = Math.min(
+      Math.max(margin, rect.left),
+      Math.max(margin, window.innerWidth - POPOVER_WIDTH - margin),
+    );
+
+    setCoords({ top, left });
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return;
+    updatePopoverPosition();
+
     const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      const inTrigger = containerRef.current?.contains(target);
+      const inPopover = popoverRef.current?.contains(target);
+      if (!inTrigger && !inPopover) {
         setIsOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsOpen(false);
     };
+
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updatePopoverPosition);
+    window.addEventListener('scroll', updatePopoverPosition, true);
+
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePopoverPosition);
+      window.removeEventListener('scroll', updatePopoverPosition, true);
     };
-  }, [isOpen]);
+  }, [isOpen, updatePopoverPosition]);
 
   const calendarCells = useMemo(
     () => buildMonthCalendarGrid(viewYear, viewMonth),
@@ -112,7 +154,6 @@ export function ViDateInput({
         onChange(parsedIso);
       }
     } else {
-      // Revert to last valid external value
       setTextValue(value && parseIsoDate(value) ? formatIsoToFullVi(value) : '');
     }
   };
@@ -141,6 +182,103 @@ export function ViDateInput({
     setIsOpen(false);
   };
 
+  const popover =
+    isOpen && !disabled
+      ? createPortal(
+          <div
+            ref={popoverRef}
+            style={{
+              position: 'fixed',
+              top: `${coords.top}px`,
+              left: `${coords.left}px`,
+              width: `${POPOVER_WIDTH}px`,
+            }}
+            className="z-[90] rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-3 shadow-xl"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={goPrevMonth}
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                aria-label="Tháng trước"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <span className="text-xs font-semibold text-[var(--color-foreground)] tabular-nums">
+                Tháng {pad2(viewMonth)}/{viewYear}
+              </span>
+              <button
+                type="button"
+                onClick={goNextMonth}
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--color-border)] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+                aria-label="Tháng sau"
+              >
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 text-center">
+              {WEEKDAYS.map((wd) => (
+                <div
+                  key={wd}
+                  className="py-1 text-[11px] font-medium text-[var(--color-muted-foreground)]"
+                >
+                  {wd}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-1 grid grid-cols-7 gap-1">
+              {calendarCells.map((iso, idx) => {
+                if (!iso) return <div key={`empty-${idx}`} className="h-8" />;
+                const dayNum = parseIsoDate(iso)?.day ?? '';
+                const isSelected = iso === value;
+                const isToday = iso === todayIso;
+
+                let btnClass =
+                  'text-[var(--color-foreground)] hover:bg-[var(--calendar-range-tint)] hover:text-[var(--calendar-range-text)]';
+                if (isSelected) {
+                  btnClass =
+                    'bg-[var(--calendar-selected)] text-[var(--calendar-selected-text)] font-semibold';
+                } else if (isToday) {
+                  btnClass =
+                    'border border-[var(--color-secondary)] text-[var(--color-secondary)] font-medium';
+                }
+
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    onClick={() => handlePickDay(iso)}
+                    className={`flex h-8 items-center justify-center rounded-md text-xs tabular-nums transition-colors ${btnClass}`}
+                  >
+                    {dayNum}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-2.5 flex items-center justify-between border-t border-[var(--color-divider)] pt-2">
+              <button
+                type="button"
+                onClick={() => handlePickDay(todayIso)}
+                className="text-[11px] font-medium text-[var(--color-secondary)] hover:underline tabular-nums"
+              >
+                Hôm nay ({formatIsoToFullVi(todayIso)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsOpen(false)}
+                className="text-[11px] text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
     <div ref={containerRef} className="relative">
       <div className="relative flex items-center">
@@ -153,116 +291,25 @@ export function ViDateInput({
           placeholder={placeholder}
           onChange={(e) => handleTextChange(e.target.value)}
           onBlur={handleBlur}
-          className={`w-full pr-9 ${className}`}
+          className={`w-full pr-9 tabular-nums ${className}`}
         />
         <button
           type="button"
           disabled={disabled}
           onClick={() => {
-            if (!disabled) setIsOpen((prev) => !prev);
+            if (!disabled) {
+              if (!isOpen) updatePopoverPosition();
+              setIsOpen((prev) => !prev);
+            }
           }}
-          className="absolute right-2 flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-teal-600 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-700 dark:hover:text-teal-300"
+          className="absolute right-1.5 flex h-7 w-7 items-center justify-center rounded-md text-[var(--color-muted-foreground)] transition hover:bg-[var(--color-muted)] hover:text-[var(--color-secondary)] disabled:cursor-not-allowed disabled:opacity-45"
           aria-label="Mở lịch chọn ngày"
-          title="Chọn ngày trên lịch (dd/mm/yyyy)"
+          title="Chọn ngày (dd/mm/yyyy)"
         >
-          <Calendar className="h-4 w-4" />
+          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
-
-      {isOpen && !disabled && (
-        <div className="absolute left-0 z-50 mt-1.5 w-72 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-slate-700 dark:bg-slate-900">
-          {/* Month Header */}
-          <div className="mb-2 flex items-center justify-between">
-            <button
-              type="button"
-              onClick={goPrevMonth}
-              className="rounded-lg border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label="Tháng trước"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="text-xs font-bold text-slate-900 dark:text-white">
-              Tháng {pad2(viewMonth)}/{viewYear}
-            </span>
-            <button
-              type="button"
-              onClick={goNextMonth}
-              className="rounded-lg border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              aria-label="Tháng sau"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Weekday labels */}
-          <div className="grid grid-cols-7 gap-1 text-center">
-            {WEEKDAYS.map((wd, idx) => (
-              <div
-                key={wd}
-                className={`py-1 text-[11px] font-semibold ${
-                  idx >= 5
-                    ? 'text-rose-500 dark:text-rose-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                {wd}
-              </div>
-            ))}
-          </div>
-
-          {/* Days grid */}
-          <div className="mt-1 grid grid-cols-7 gap-1">
-            {calendarCells.map((iso, idx) => {
-              if (!iso) return <div key={`empty-${idx}`} className="h-8" />;
-              const dayNum = parseIsoDate(iso)?.day ?? '';
-              const isSelected = iso === value;
-              const isToday = iso === todayIso;
-              const isWeekend = idx % 7 >= 5;
-
-              let btnClass =
-                'text-slate-700 hover:bg-teal-50 hover:text-teal-700 dark:text-slate-200 dark:hover:bg-teal-950/60 dark:hover:text-teal-300';
-              if (isSelected) {
-                btnClass = 'bg-teal-600 text-white font-bold shadow-xs';
-              } else if (isToday) {
-                btnClass =
-                  'border border-teal-400 text-teal-700 font-semibold dark:border-teal-500 dark:text-teal-300';
-              } else if (isWeekend) {
-                btnClass =
-                  'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40';
-              }
-
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  onClick={() => handlePickDay(iso)}
-                  className={`flex h-8 items-center justify-center rounded-lg text-xs transition ${btnClass}`}
-                >
-                  {dayNum}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Quick Footer */}
-          <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => handlePickDay(todayIso)}
-              className="text-[11px] font-semibold text-teal-600 hover:underline dark:text-teal-400"
-            >
-              Hôm nay ({formatIsoToFullVi(todayIso)})
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="text-[11px] font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      )}
+      {popover}
     </div>
   );
 }

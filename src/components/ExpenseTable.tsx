@@ -1,19 +1,7 @@
 import { useState } from 'react';
-import {
-  CalendarDays,
-  Check,
-  CheckCircle2,
-  Clock,
-  Copy,
-  Droplets,
-  Info,
-  Loader2,
-  Send,
-  ShieldCheck,
-  Undo2,
-} from 'lucide-react';
+import { Check, ChevronDown, Copy, LayoutGrid, Loader2, Table2 } from 'lucide-react';
 import { ADMIN_MEMBER, isWaterManager } from '../constants/room';
-import type { ComputedMonthResult, MemberName, MonthBlock } from '../types';
+import type { ComputedMemberRow, ComputedMonthResult, MemberName, MonthBlock } from '../types';
 import { formatVnd, generateSummaryText } from '../utils/calculations';
 import { formatTimestampDisplay } from '../utils/dateUtils';
 
@@ -32,10 +20,32 @@ interface ExpenseTableProps {
 function CustomTag({ defaultVal }: { defaultVal: number }) {
   return (
     <span
-      title={`Công thức mặc định tính ra ${formatVnd(defaultVal)}, nhưng Google Sheets trả về số khác do Admin sửa tay công thức trên Sheet.`}
-      className="ml-1 inline-flex items-center rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700 dark:bg-violet-900/50 dark:text-violet-300"
+      title={`Công thức mặc định: ${formatVnd(defaultVal)} — đang hiển thị số liệu từ Google Sheets.`}
+      className="mt-0.5 inline-block rounded bg-[var(--color-muted)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-muted-foreground)]"
     >
       CT tùy chỉnh
+    </span>
+  );
+}
+
+function StatusBadge({ status }: { status: ComputedMemberRow['paymentStatus'] }) {
+  if (status === 'Đã đóng') {
+    return (
+      <span className="inline-flex items-center rounded-full bg-[var(--color-accent-tint)] px-2.5 py-0.5 text-[11px] font-medium text-[#047857] dark:text-[#34D399]">
+        Đã đóng
+      </span>
+    );
+  }
+  if (status === 'Chờ xác nhận') {
+    return (
+      <span className="inline-flex items-center rounded-full bg-[var(--color-warning-tint)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-warning)]">
+        Chờ xác nhận
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full bg-[var(--color-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-muted-foreground)]">
+      Chưa đóng
     </span>
   );
 }
@@ -52,6 +62,8 @@ export function ExpenseTable({
   onAdminConfirmPayment,
 }: ExpenseTableProps) {
   const [copied, setCopied] = useState(false);
+  const [mobileView, setMobileView] = useState<'cards' | 'table'>('cards');
+  const [expandedMember, setExpandedMember] = useState<MemberName | null>(currentUser);
   const isLocked = month.status === 'Đã khóa sổ';
 
   const handleCopySummary = async () => {
@@ -71,69 +83,300 @@ export function ExpenseTable({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      {/* Table Header Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800 sm:px-5">
+    <section className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
+      {/* Toolbar Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3.5 sm:px-5">
         <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
             Bảng chia tiền — {month.monthLabel}
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Đơn vị hiển thị: VNĐ (lưu trên Google Sheets theo đơn vị nghìn đồng) · Mặc định{' '}
-            {month.defaultDays} ngày ở
+          <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)] tabular-nums">
+            Mặc định {month.defaultDays} ngày ở · Đơn vị hiển thị: VNĐ
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCopySummary}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-            copied
-              ? 'bg-emerald-600 text-white'
-              : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-teal-400 hover:bg-white hover:text-teal-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-teal-500'
-          }`}
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5" />
-              <span>Đã sao chép tóm tắt!</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" />
-              <span>Sao chép tóm tắt</span>
-            </>
-          )}
-        </button>
+        <div className="flex items-center gap-2">
+          {/* Mobile Cards / Table Toggle */}
+          <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] p-0.5 md:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileView('cards')}
+              className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                mobileView === 'cards'
+                  ? 'bg-[var(--color-card)] text-[var(--color-foreground)]'
+                  : 'text-[var(--color-muted-foreground)]'
+              }`}
+              aria-label="Xem dạng thẻ"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Thẻ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileView('table')}
+              className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+                mobileView === 'table'
+                  ? 'bg-[var(--color-card)] text-[var(--color-foreground)]'
+                  : 'text-[var(--color-muted-foreground)]'
+              }`}
+              aria-label="Xem dạng bảng"
+            >
+              <Table2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Bảng</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleCopySummary}
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              copied
+                ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]'
+                : 'border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-foreground)] hover:border-[var(--color-secondary)]'
+            }`}
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Đã sao chép</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 text-[var(--color-muted-foreground)]" aria-hidden="true" />
+                <span>Sao chép tóm tắt</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {/* Draft Mode Banner */}
       {isDraftPreview && (
-        <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 sm:px-5">
-          <Info className="h-4 w-4 shrink-0" />
-          <span>
-            Đang xem ước tính nháp theo công thức mặc định từ hóa đơn đang chỉnh sửa — bấm{' '}
-            <strong>Lưu hóa đơn</strong> để ghi dữ liệu lên Google Sheets.
-          </span>
+        <div className="border-b border-[var(--color-border)] bg-[var(--color-warning-tint)] px-4 py-2 text-xs text-[var(--color-warning)] sm:px-5">
+          Đang xem ước tính nháp theo công thức mặc định — bấm <strong>Lưu hóa đơn</strong> để cập nhật lên Google Sheets.
         </div>
       )}
 
-      {/* Custom Formula Notice */}
+      {/* Custom Formula Banner */}
       {computed.hasAnyCustomFormula && !isDraftPreview && (
-        <div className="flex items-center gap-2 border-b border-violet-200 bg-violet-50/80 px-4 py-2 text-xs text-violet-800 dark:border-violet-900/60 dark:bg-violet-950/40 dark:text-violet-200 sm:px-5">
-          <Info className="h-4 w-4 shrink-0" />
-          <span>
-            Phát hiện ô có <strong>CT tùy chỉnh</strong> trên Google Sheets — bảng đang hiển thị đúng số liệu thực tế từ Sheet.
-          </span>
+        <div className="border-b border-[var(--color-border)] bg-[var(--color-muted)] px-4 py-2 text-xs text-[var(--color-muted-foreground)] sm:px-5">
+          Một số ô có công thức sửa tay trên Google Sheets (<strong>CT tùy chỉnh</strong>) — đang hiển thị đúng số liệu thực tế từ Sheet.
         </div>
       )}
 
-      {/* Responsive Spreadsheet Table */}
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[780px] border-collapse text-left text-sm">
+      {/* ================================================================ */}
+      {/* MOBILE CARD LIST (No horizontal scroll on < 768px)               */}
+      {/* ================================================================ */}
+      {mobileView === 'cards' && (
+        <div className="divide-y divide-[var(--color-divider)] md:hidden">
+          {computed.rows.map((row) => {
+            const isMe = row.name === currentUser;
+            const isAdminRow = row.name === ADMIN_MEMBER;
+            const isWaterMgr = isWaterManager(row.name);
+            const showAbsentRow = row.daysStayed !== month.defaultDays;
+            const isRowBusy = busyMember === row.name;
+            const isExpanded = expandedMember === row.name;
+
+            return (
+              <div
+                key={row.name}
+                className={`p-4 transition-colors ${
+                  isMe ? 'bg-[var(--table-row-highlight)]' : ''
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedMember((prev) => (prev === row.name ? null : row.name))
+                    }
+                    className="flex flex-1 items-start justify-between gap-2 text-left"
+                    aria-expanded={isExpanded}
+                  >
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold text-[var(--color-foreground)]">
+                          {row.name}
+                        </span>
+                        {isMe && (
+                          <span className="rounded bg-[var(--color-primary)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-on-primary)]">
+                            Bạn
+                          </span>
+                        )}
+                        <StatusBadge status={row.paymentStatus} />
+                      </div>
+
+                      <p className="mt-1 text-xs text-[var(--color-muted-foreground)] tabular-nums">
+                        Ở {row.daysStayed}/{month.defaultDays} ngày
+                        {isAdminRow ? ' · Quản lý' : isWaterMgr ? ` · ${row.waterBottles} bình` : ''}
+                      </p>
+
+                      {showAbsentRow && (
+                        <p className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)]">
+                          Vắng:{' '}
+                          <span className="text-[var(--color-foreground)]">
+                            {row.absentDatesText
+                              ? row.absentDatesText
+                              : `${Math.max(0, month.defaultDays - row.daysStayed)} ngày`}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <div className="text-right">
+                        <div className="text-base font-bold text-[var(--color-foreground)] tabular-nums">
+                          {formatVnd(row.total)}
+                        </div>
+                        {row.customFlags.any && (
+                          <CustomTag defaultVal={row.defaultValues.total} />
+                        )}
+                      </div>
+                      <ChevronDown
+                        className={`h-4 w-4 text-[var(--color-muted-foreground)] transition-transform ${
+                          isExpanded ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
+                </div>
+
+                {/* Expanded item breakdown */}
+                {isExpanded && (
+                  <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/70 p-3 text-xs tabular-nums">
+                    <div>
+                      <span className="text-[11px] text-[var(--color-muted-foreground)]">
+                        Điện, nước
+                      </span>
+                      <div className="font-semibold text-[var(--color-foreground)]">
+                        {formatVnd(row.electricityWater)}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--color-muted-foreground)]">
+                        Wifi
+                      </span>
+                      <div className="font-semibold text-[var(--color-foreground)]">
+                        {formatVnd(row.wifi)}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--color-muted-foreground)]">
+                        Vệ sinh
+                      </span>
+                      <div
+                        className={`font-semibold ${
+                          row.cleaning < 0
+                            ? 'text-[#047857] dark:text-[#34D399]'
+                            : 'text-[var(--color-foreground)]'
+                        }`}
+                      >
+                        {formatVnd(row.cleaning)}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-[var(--color-muted-foreground)]">
+                        Nước uống
+                      </span>
+                      <div
+                        className={`font-semibold ${
+                          row.water < 0
+                            ? 'text-[#047857] dark:text-[#34D399]'
+                            : 'text-[var(--color-foreground)]'
+                        }`}
+                      >
+                        {formatVnd(row.water, { showPlus: row.water > 0 })}
+                      </div>
+                    </div>
+                    {row.paymentReportedAt && row.paymentStatus !== 'Chưa đóng' && (
+                      <div className="col-span-2 border-t border-[var(--color-divider)] pt-2 text-[11px] text-[var(--color-muted-foreground)]">
+                        Báo CK: {formatTimestampDisplay(row.paymentReportedAt)}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Touch-friendly row actions */}
+                {((isMe && (!isLocked || row.paymentStatus !== 'Đã đóng')) ||
+                  isAdminUnlocked) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {isMe && !isLocked && (
+                      <button
+                        type="button"
+                        onClick={onOpenDatePicker}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-1.5 text-xs font-medium text-[var(--color-foreground)] transition hover:border-[var(--color-secondary)]"
+                      >
+                        Sửa ngày ở
+                      </button>
+                    )}
+
+                    {isMe && row.paymentStatus !== 'Đã đóng' && (
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={onToggleOwnPayment}
+                        className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                          row.paymentStatus === 'Chờ xác nhận'
+                            ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-tint)] text-[var(--color-warning)]'
+                            : 'bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]'
+                        }`}
+                      >
+                        {isRowBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {row.paymentStatus === 'Chờ xác nhận'
+                          ? 'Hủy báo CK'
+                          : 'Đã chuyển khoản'}
+                      </button>
+                    )}
+
+                    {isAdminUnlocked && row.paymentStatus !== 'Đã đóng' && (
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() => onAdminConfirmPayment(row.name, true)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] transition hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
+                      >
+                        {isRowBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Xác nhận
+                      </button>
+                    )}
+
+                    {isAdminUnlocked && row.paymentStatus !== 'Chưa đóng' && (
+                      <button
+                        type="button"
+                        disabled={isRowBusy}
+                        onClick={() => onAdminConfirmPayment(row.name, false)}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted-foreground)] transition hover:border-[var(--color-destructive-border)] hover:text-[var(--color-destructive)] disabled:opacity-50"
+                      >
+                        Hủy XN
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          {/* Mobile Summary Footer */}
+          <div className="flex items-center justify-between bg-[var(--table-header-bg)] px-4 py-3 text-xs font-semibold tabular-nums">
+            <span className="text-[var(--color-muted-foreground)] uppercase">
+              Tổng ({computed.totalDays} ngày · {computed.paidCount}/7 đã đóng)
+            </span>
+            <span className="text-sm text-[#047857] dark:text-[#34D399]">
+              {formatVnd(computed.sumTotal)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================ */}
+      {/* DESKTOP TABLE (and optional mobile Table toggle)                 */}
+      {/* ================================================================ */}
+      <div className={`overflow-x-auto ${mobileView === 'cards' ? 'hidden md:block' : 'block'}`}>
+        <table className="w-full min-w-[780px] border-collapse text-left text-[13px]">
           <thead>
-            <tr className="border-b border-slate-200 bg-slate-50/90 text-xs font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300">
-              <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 dark:bg-slate-800/95">
+            <tr className="border-b border-[var(--color-border)] bg-[var(--table-header-bg)] text-[11px] font-semibold tracking-wider text-[var(--color-muted-foreground)] uppercase">
+              <th className="sticky left-0 z-10 bg-[var(--table-header-bg)] px-4 py-3 sm:px-5">
                 Thành viên
               </th>
               <th className="px-3 py-3">Số ngày ở</th>
@@ -141,12 +384,12 @@ export function ExpenseTable({
               <th className="px-3 py-3 text-right">Wifi</th>
               <th className="px-3 py-3 text-right">Vệ sinh</th>
               <th className="px-3 py-3 text-right">Nước uống</th>
-              <th className="px-3 py-3 text-right">Tổng cần đóng</th>
-              <th className="px-4 py-3 text-right">Thanh toán</th>
+              <th className="px-3 py-3 text-right">Tổng đóng</th>
+              <th className="px-4 py-3 text-right sm:px-5">Thanh toán</th>
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+          <tbody className="divide-y divide-[var(--color-divider)]">
             {computed.rows.map((row) => {
               const isMe = row.name === currentUser;
               const isAdminRow = row.name === ADMIN_MEMBER;
@@ -155,104 +398,77 @@ export function ExpenseTable({
               const isRowBusy = busyMember === row.name;
 
               const rowBg = isMe
-                ? 'bg-teal-50/80 dark:bg-teal-950/35'
-                : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/30';
+                ? 'bg-[var(--table-row-highlight)]'
+                : 'hover:bg-[var(--table-row-hover)]';
               const stickyBg = isMe
-                ? 'bg-teal-50 dark:bg-teal-950/90'
-                : 'bg-white dark:bg-slate-900';
+                ? 'bg-[#EFF6FF] dark:bg-[#19284C]'
+                : 'bg-[var(--color-card)]';
 
               return (
                 <tr key={row.name} className={`transition-colors ${rowBg}`}>
-                  {/* Member Name */}
                   <td
-                    className={`sticky left-0 z-10 px-4 py-3.5 align-top ${stickyBg}`}
+                    className={`sticky left-0 z-10 px-4 py-3.5 align-top sm:px-5 ${stickyBg}`}
                   >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                          isMe
-                            ? 'bg-teal-600 text-white'
-                            : 'bg-slate-200/80 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                        }`}
-                      >
-                        {row.name.charAt(0)}
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-[var(--color-foreground)]">
+                        {row.name}
                       </span>
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-slate-900 dark:text-white">
-                            {row.name}
-                          </span>
-                          {isMe && (
-                            <span className="rounded bg-teal-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                              Bạn
-                            </span>
-                          )}
-                        </div>
-                        <div className="mt-0.5 flex flex-wrap gap-1">
-                          {isAdminRow && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-                              <ShieldCheck className="h-3 w-3" />
-                              Quản lý
-                            </span>
-                          )}
-                          {isWaterMgr && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">
-                              <Droplets className="h-3 w-3" />
-                              {row.waterBottles} bình
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                      {isMe && (
+                        <span className="rounded bg-[var(--color-primary)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-on-primary)]">
+                          Bạn
+                        </span>
+                      )}
                     </div>
+                    {(isAdminRow || isWaterMgr) && (
+                      <div className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                        {isAdminRow ? 'Quản lý' : `${row.waterBottles} bình nước`}
+                      </div>
+                    )}
                   </td>
 
-                  {/* Days Stayed + Conditional Absent Days */}
-                  <td className="px-3 py-3.5 align-top">
+                  <td className="px-3 py-3.5 align-top tabular-nums">
                     <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-slate-900 dark:text-white">
+                      <span className="font-medium text-[var(--color-foreground)]">
                         {row.daysStayed}
                       </span>
-                      <span className="text-xs text-slate-400">
-                        /{month.defaultDays} ngày
+                      <span className="text-xs text-[var(--color-muted-foreground)]">
+                        /{month.defaultDays}
                       </span>
                       {isMe && !isLocked && (
                         <button
                           type="button"
                           onClick={onOpenDatePicker}
-                          className="ml-1 inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-800 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-teal-950"
-                          title="Chọn ngày vắng trên lịch"
+                          className="ml-1 rounded-md border border-[var(--color-primary-border)] bg-[var(--color-primary-tint)] px-2 py-0.5 text-[11px] font-medium text-[#1E40AF] transition hover:opacity-85 dark:text-[#93C5FD]"
                         >
-                          <CalendarDays className="h-3 w-3" />
                           Sửa
                         </button>
                       )}
                     </div>
 
-                    {/* ONLY render Ngày vắng when daysStayed !== defaultDays */}
                     {showAbsentRow && (
-                      <div className="mt-1 max-w-[210px] rounded-md bg-rose-50 px-2 py-1 text-[11px] leading-snug text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-                        <span className="font-semibold">Ngày vắng: </span>
-                        {row.absentDatesText
-                          ? row.absentDatesText
-                          : `${Math.max(0, month.defaultDays - row.daysStayed)} ngày`}
+                      <div className="mt-1 max-w-[200px] text-[11px] leading-snug text-[var(--color-muted-foreground)]">
+                        Vắng:{' '}
+                        <span className="text-[var(--color-foreground)]">
+                          {row.absentDatesText
+                            ? row.absentDatesText
+                            : `${Math.max(0, month.defaultDays - row.daysStayed)} ngày`}
+                        </span>
                       </div>
                     )}
                   </td>
 
-                  {/* Electricity & Water */}
-                  <td className="px-3 py-3.5 text-right align-top font-medium text-slate-700 dark:text-slate-200">
+                  <td className="px-3 py-3.5 text-right align-top text-[var(--color-foreground)] tabular-nums">
                     <div>{formatVnd(row.electricityWater)}</div>
                     {row.customFlags.electricityWater && (
                       <CustomTag defaultVal={row.defaultValues.electricityWater} />
                     )}
                   </td>
 
-                  {/* Wifi */}
-                  <td className="px-3 py-3.5 text-right align-top font-medium text-slate-700 dark:text-slate-200">
+                  <td className="px-3 py-3.5 text-right align-top text-[var(--color-foreground)] tabular-nums">
                     <div>{formatVnd(row.wifi)}</div>
                     {row.wifiDays !== month.defaultWifiDays && (
-                      <div className="text-[10px] text-slate-400">
-                        {row.wifiDays} ngày Wifi
+                      <div className="text-[11px] text-[var(--color-muted-foreground)]">
+                        {row.wifiDays} ngày
                       </div>
                     )}
                     {row.customFlags.wifi && (
@@ -260,19 +476,18 @@ export function ExpenseTable({
                     )}
                   </td>
 
-                  {/* Cleaning */}
-                  <td className="px-3 py-3.5 text-right align-top font-medium">
+                  <td className="px-3 py-3.5 text-right align-top tabular-nums">
                     <div
                       className={
                         row.cleaning < 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-slate-700 dark:text-slate-200'
+                          ? 'text-[#047857] dark:text-[#34D399]'
+                          : 'text-[var(--color-foreground)]'
                       }
                     >
                       {formatVnd(row.cleaning)}
                     </div>
                     {isAdminRow && !row.customFlags.cleaning && (
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[11px] text-[var(--color-muted-foreground)]">
                         đã trừ ứng {formatVnd(month.cleaningFee)}
                       </div>
                     )}
@@ -281,34 +496,28 @@ export function ExpenseTable({
                     )}
                   </td>
 
-                  {/* Drinking Water */}
-                  <td className="px-3 py-3.5 text-right align-top font-medium">
+                  <td className="px-3 py-3.5 text-right align-top tabular-nums">
                     <div
                       className={
                         row.water < 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-slate-700 dark:text-slate-200'
+                          ? 'text-[#047857] dark:text-[#34D399]'
+                          : 'text-[var(--color-foreground)]'
                       }
                     >
                       {formatVnd(row.water, { showPlus: row.water > 0 })}
                     </div>
-                    {isWaterMgr ? (
-                      <div className="text-[10px] text-slate-400">
-                        lấy {row.waterBottles} bình
-                      </div>
-                    ) : (
-                      <div className="text-[10px] text-slate-400">
-                        {computed.totalBottles} × {formatVnd(computed.perBottleShare)}
-                      </div>
-                    )}
+                    <div className="text-[11px] text-[var(--color-muted-foreground)]">
+                      {isWaterMgr
+                        ? `lấy ${row.waterBottles} bình`
+                        : `${computed.totalBottles} × ${formatVnd(computed.perBottleShare)}`}
+                    </div>
                     {row.customFlags.water && (
                       <CustomTag defaultVal={row.defaultValues.water} />
                     )}
                   </td>
 
-                  {/* Total */}
-                  <td className="px-3 py-3.5 text-right align-top">
-                    <div className="text-base font-bold text-slate-900 dark:text-white">
+                  <td className="px-3 py-3.5 text-right align-top tabular-nums">
+                    <div className="text-sm font-semibold text-[var(--color-foreground)]">
                       {formatVnd(row.total)}
                     </div>
                     {row.customFlags.total && (
@@ -316,68 +525,43 @@ export function ExpenseTable({
                     )}
                   </td>
 
-                  {/* Payment Status & Actions */}
-                  <td className="px-4 py-3.5 text-right align-top">
+                  <td className="px-4 py-3.5 text-right align-top sm:px-5">
                     <div className="flex flex-col items-end gap-1.5">
-                      {row.paymentStatus === 'Đã đóng' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                          Đã đóng
-                        </span>
-                      ) : row.paymentStatus === 'Chờ xác nhận' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">
-                          <Clock className="h-3.5 w-3.5" />
-                          Chờ xác nhận
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                          Chưa đóng
-                        </span>
-                      )}
+                      <StatusBadge status={row.paymentStatus} />
 
                       {row.paymentReportedAt && row.paymentStatus !== 'Chưa đóng' && (
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-[var(--color-muted-foreground)] tabular-nums">
                           {formatTimestampDisplay(row.paymentReportedAt)}
                         </span>
                       )}
 
                       <div className="flex flex-wrap justify-end gap-1">
-                        {/* Self payment toggle (always allowed even when month is locked) */}
                         {isMe && row.paymentStatus !== 'Đã đóng' && (
                           <button
                             type="button"
                             disabled={isRowBusy}
                             onClick={onToggleOwnPayment}
-                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
                               row.paymentStatus === 'Chờ xác nhận'
-                                ? 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
-                                : 'bg-teal-600 text-white hover:bg-teal-700'
+                                ? 'border border-[var(--color-warning-border)] bg-[var(--color-warning-tint)] text-[var(--color-warning)] hover:opacity-90'
+                                : 'bg-[var(--color-accent)] text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]'
                             }`}
                           >
-                            {isRowBusy ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Send className="h-3 w-3" />
-                            )}
+                            {isRowBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                             {row.paymentStatus === 'Chờ xác nhận'
                               ? 'Hủy báo CK'
                               : 'Đã chuyển khoản'}
                           </button>
                         )}
 
-                        {/* Admin confirm / unconfirm buttons (allowed even when month is locked) */}
                         {isAdminUnlocked && row.paymentStatus !== 'Đã đóng' && (
                           <button
                             type="button"
                             disabled={isRowBusy}
                             onClick={() => onAdminConfirmPayment(row.name, true)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            className="inline-flex items-center gap-1 rounded-md bg-[var(--color-accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--color-on-accent)] transition hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
                           >
-                            {isRowBusy ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Check className="h-3 w-3" />
-                            )}
+                            {isRowBusy && <Loader2 className="h-3 w-3 animate-spin" />}
                             Xác nhận
                           </button>
                         )}
@@ -387,10 +571,9 @@ export function ExpenseTable({
                             type="button"
                             disabled={isRowBusy}
                             onClick={() => onAdminConfirmPayment(row.name, false)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300"
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--color-border)] bg-transparent px-2 py-1 text-[11px] font-medium text-[var(--color-muted-foreground)] transition hover:border-[var(--color-destructive-border)] hover:text-[var(--color-destructive)] disabled:opacity-50"
                             title="Trả trạng thái về Chưa đóng"
                           >
-                            <Undo2 className="h-3 w-3" />
                             Hủy XN
                           </button>
                         )}
@@ -402,31 +585,22 @@ export function ExpenseTable({
             })}
           </tbody>
 
-          {/* Summary Footer Row */}
           <tfoot>
-            <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900 dark:border-slate-700 dark:bg-slate-800/70 dark:text-white">
-              <td className="sticky left-0 z-10 bg-slate-50 px-4 py-3 text-xs uppercase tracking-wider dark:bg-slate-800">
+            <tr className="border-t border-[var(--color-border)] bg-[var(--table-header-bg)] text-xs font-semibold text-[var(--color-foreground)] tabular-nums">
+              <td className="sticky left-0 z-10 bg-[var(--table-header-bg)] px-4 py-3 text-[11px] tracking-wider text-[var(--color-muted-foreground)] uppercase sm:px-5">
                 Tổng cộng
               </td>
-              <td className="px-3 py-3 text-xs">
-                {computed.totalDays} ngày
-              </td>
-              <td className="px-3 py-3 text-right text-xs">
+              <td className="px-3 py-3">{computed.totalDays} ngày</td>
+              <td className="px-3 py-3 text-right">
                 {formatVnd(computed.sumElectricityWater)}
               </td>
-              <td className="px-3 py-3 text-right text-xs">
-                {formatVnd(computed.sumWifi)}
-              </td>
-              <td className="px-3 py-3 text-right text-xs">
-                {formatVnd(computed.sumCleaning)}
-              </td>
-              <td className="px-3 py-3 text-right text-xs">
-                {formatVnd(computed.sumWater)}
-              </td>
-              <td className="px-3 py-3 text-right text-sm text-teal-700 dark:text-teal-300">
+              <td className="px-3 py-3 text-right">{formatVnd(computed.sumWifi)}</td>
+              <td className="px-3 py-3 text-right">{formatVnd(computed.sumCleaning)}</td>
+              <td className="px-3 py-3 text-right">{formatVnd(computed.sumWater)}</td>
+              <td className="px-3 py-3 text-right text-sm text-[#047857] dark:text-[#34D399]">
                 {formatVnd(computed.sumTotal)}
               </td>
-              <td className="px-4 py-3 text-right text-xs text-slate-500 dark:text-slate-400">
+              <td className="px-4 py-3 text-right font-medium text-[var(--color-muted-foreground)] sm:px-5">
                 {computed.paidCount}/7 đã đóng
               </td>
             </tr>

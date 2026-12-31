@@ -1,19 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import {
-  AlertTriangle,
-  CalendarPlus,
-  CalendarRange,
-  Check,
-  Eraser,
-  Loader2,
-  Lock,
-  LockOpen,
-  MessageSquareText,
-  ReceiptText,
-  RotateCcw,
-  Save,
-  ShieldCheck,
-} from 'lucide-react';
+import { Check, ChevronDown, Loader2, Lock, LockOpen, Plus } from 'lucide-react';
 import { createEmptyMemberNotes, MEMBERS } from '../constants/room';
 import type {
   BillsInput,
@@ -44,6 +30,9 @@ interface AdminPanelProps {
 
 type AdminTab = 'bills' | 'dateRange' | 'notes';
 
+const inputClass =
+  'mt-1 min-h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs font-medium text-[var(--color-foreground)] tabular-nums transition disabled:opacity-50 sm:min-h-9';
+
 export function AdminPanel({
   month,
   onDraftBillsChange,
@@ -54,7 +43,8 @@ export function AdminPanel({
   onOpenCreateMonth,
 }: AdminPanelProps) {
   const isLocked = month.status === 'Đã khóa sổ';
-  const [activeTab, setActiveTab] = useState<AdminTab>('bills');
+  // App Shell pattern: collapsible so ExpenseTable stays immediately visible above the fold
+  const [openTab, setOpenTab] = useState<AdminTab | null>(null);
 
   // --- Tab 1: Bills state ---
   const [cleaningFee, setCleaningFee] = useState(String(month.cleaningFee));
@@ -89,7 +79,6 @@ export function AdminPanel({
   const [togglingLock, setTogglingLock] = useState(false);
   const [lockError, setLockError] = useState<string | null>(null);
 
-  // Sync bills whenever month updates
   useEffect(() => {
     setCleaningFee(String(month.cleaningFee));
     setElectricityWaterFee(String(month.electricityWaterFee));
@@ -110,7 +99,6 @@ export function AdminPanel({
     onDraftBillsChange,
   ]);
 
-  // Sync date range whenever month updates
   useEffect(() => {
     setRangeStart(month.dateRangeStart);
     setRangeEnd(month.dateRangeEnd);
@@ -119,7 +107,6 @@ export function AdminPanel({
     setRangeError(null);
   }, [month.monthLabel, month.dateRangeStart, month.dateRangeEnd]);
 
-  // Sync notes whenever month updates
   useEffect(() => {
     setMonthNote(month.monthNote || '');
     setMemberNotes({
@@ -129,7 +116,6 @@ export function AdminPanel({
     setNotesError(null);
   }, [month.monthLabel, month.monthNote, month.memberNotes]);
 
-  // --- Derived bills state ---
   const parsedBills: BillsInput = {
     cleaningFee: Math.max(0, Number(cleaningFee) || 0),
     electricityWaterFee: Math.max(0, Number(electricityWaterFee) || 0),
@@ -168,7 +154,6 @@ export function AdminPanel({
     isLocked,
   ]);
 
-  // --- Derived date range state ---
   const rangeTotalDays = countDaysInclusive(rangeStart, rangeEnd);
   const isRangeInvalid = !rangeStart || !rangeEnd || rangeTotalDays <= 0;
   const isRangeDirty =
@@ -176,7 +161,6 @@ export function AdminPanel({
     rangeEnd !== month.dateRangeEnd ||
     (applyRangeAsDefaultDays && rangeTotalDays > 0 && rangeTotalDays !== month.defaultDays);
 
-  // Detect any members whose existing absent dates fall outside [rangeStart, rangeEnd]
   const affectedMembers = useMemo(() => {
     if (isRangeInvalid) return [];
     const list: { member: MemberName; outOfRangeDates: string[] }[] = [];
@@ -192,9 +176,16 @@ export function AdminPanel({
       }
     }
     return list;
-  }, [month.members, month.monthLabel, month.dateRangeStart, month.dateRangeEnd, rangeStart, rangeEnd, isRangeInvalid]);
+  }, [
+    month.members,
+    month.monthLabel,
+    month.dateRangeStart,
+    month.dateRangeEnd,
+    rangeStart,
+    rangeEnd,
+    isRangeInvalid,
+  ]);
 
-  // --- Derived notes state ---
   const isNotesDirty = useMemo(() => {
     if (monthNote.trim() !== (month.monthNote || '').trim()) return true;
     for (const m of MEMBERS) {
@@ -213,7 +204,10 @@ export function AdminPanel({
     return count;
   }, [month.monthNote, month.memberNotes]);
 
-  // --- Handlers ---
+  const toggleTab = (tab: AdminTab) => {
+    setOpenTab((prev) => (prev === tab ? null : tab));
+  };
+
   const handleResetBills = () => {
     setCleaningFee(String(month.cleaningFee));
     setElectricityWaterFee(String(month.electricityWaterFee));
@@ -299,143 +293,136 @@ export function AdminPanel({
   };
 
   return (
-    <section className="rounded-2xl border border-amber-300/80 bg-gradient-to-br from-amber-50/70 via-white to-white shadow-xs dark:border-amber-800/70 dark:from-amber-950/30 dark:via-slate-900 dark:to-slate-900">
-      {/* Admin Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/80 px-4 py-3.5 dark:border-amber-900/50 sm:px-5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300">
-            <ShieldCheck className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              Bảng điều khiển Quản lý (Khang)
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hóa đơn, giới hạn lịch ngày vắng, ghi chú tháng, khóa sổ và tạo tháng mới
-            </p>
-          </div>
+    <section className="overflow-hidden rounded-xl border border-[var(--color-primary-border)] bg-[var(--color-card)]">
+      {/* Compact 1-Row App Shell Admin Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1.5 text-xs font-semibold text-[#1E40AF] dark:text-[#93C5FD]">
+            Quản lý
+          </span>
+
+          <button
+            type="button"
+            onClick={() => toggleTab('bills')}
+            aria-expanded={openTab === 'bills'}
+            className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition sm:min-h-8 ${
+              openTab === 'bills'
+                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                : 'border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:border-[var(--color-secondary)]'
+            }`}
+          >
+            <span>Hóa đơn</span>
+            {isBillsDirty && (
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-accent)]" />
+            )}
+            <ChevronDown
+              className={`h-3 w-3 transition-transform ${openTab === 'bills' ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleTab('dateRange')}
+            aria-expanded={openTab === 'dateRange'}
+            className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition sm:min-h-8 ${
+              openTab === 'dateRange'
+                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                : 'border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:border-[var(--color-secondary)]'
+            }`}
+          >
+            <span>Giới hạn ngày</span>
+            <span className="hidden text-[11px] opacity-75 sm:inline">
+              ({formatIsoToShortVi(month.dateRangeStart)}–{formatIsoToShortVi(month.dateRangeEnd)})
+            </span>
+            <ChevronDown
+              className={`h-3 w-3 transition-transform ${openTab === 'dateRange' ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => toggleTab('notes')}
+            aria-expanded={openTab === 'notes'}
+            className={`inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition sm:min-h-8 ${
+              openTab === 'notes'
+                ? 'bg-[var(--color-primary)] text-[var(--color-on-primary)]'
+                : 'border border-[var(--color-border)] bg-[var(--color-muted)] text-[var(--color-foreground)] hover:border-[var(--color-secondary)]'
+            }`}
+          >
+            <span>Ghi chú</span>
+            {activeNotesCount > 0 && (
+              <span
+                className={`rounded px-1 text-[10px] font-semibold ${
+                  openTab === 'notes'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-[var(--color-accent-tint)] text-[#047857] dark:text-[#34D399]'
+                }`}
+              >
+                {activeNotesCount}
+              </span>
+            )}
+            <ChevronDown
+              className={`h-3 w-3 transition-transform ${openTab === 'notes' ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onOpenCreateMonth}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-teal-700"
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-[var(--color-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] transition hover:bg-[var(--color-accent-hover)] sm:min-h-8"
           >
-            <CalendarPlus className="h-3.5 w-3.5" />
-            <span>+ Tạo tháng mới</span>
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Tạo tháng mới</span>
           </button>
 
           <button
             type="button"
             disabled={togglingLock}
             onClick={handleLockClick}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold shadow-2xs transition disabled:opacity-60 ${
+            className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-55 sm:min-h-8 ${
               isLocked
-                ? 'border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200'
-                : 'border border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-200'
+                ? 'border-[var(--color-accent-border)] bg-[var(--color-accent-tint)] text-[#047857] dark:text-[#34D399]'
+                : 'border-[var(--color-border)] bg-transparent text-[var(--color-foreground)] hover:border-[var(--color-destructive-border)] hover:text-[var(--color-destructive)]'
             }`}
           >
             {togglingLock ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : isLocked ? (
-              <LockOpen className="h-3.5 w-3.5" />
+              <LockOpen className="h-3.5 w-3.5" aria-hidden="true" />
             ) : (
-              <Lock className="h-3.5 w-3.5" />
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{isLocked ? 'Mở khóa sổ tháng này' : 'Khóa sổ (Chốt tháng)'}</span>
+            <span>{isLocked ? 'Mở khóa sổ' : 'Khóa sổ'}</span>
           </button>
         </div>
       </div>
 
       {lockError && (
-        <div className="mx-4 mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 sm:mx-5">
+        <div className="mx-4 mb-3 rounded-lg border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] px-3 py-2 text-xs text-[var(--color-destructive)] sm:mx-5">
           {lockError}
         </div>
       )}
 
-      {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200/80 bg-slate-50/70 px-4 py-2 dark:border-slate-800 dark:bg-slate-900/60 sm:px-5">
-        <button
-          type="button"
-          onClick={() => setActiveTab('bills')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-            activeTab === 'bills'
-              ? 'bg-amber-600 text-white shadow-2xs'
-              : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
+      {/* TAB 1: BILLS */}
+      {openTab === 'bills' && (
+        <form
+          onSubmit={handleSubmitBills}
+          className="border-t border-[var(--color-border)] p-4 sm:p-5"
         >
-          <ReceiptText className="h-3.5 w-3.5" />
-          <span>Hóa đơn tháng</span>
-          {isBillsDirty && (
-            <span className="h-2 w-2 rounded-full bg-white ring-2 ring-amber-400" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('dateRange')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-            activeTab === 'dateRange'
-              ? 'bg-amber-600 text-white shadow-2xs'
-              : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-        >
-          <CalendarRange className="h-3.5 w-3.5" />
-          <span>Giới hạn Date Picker ngày vắng</span>
-          <span
-            className={`rounded-md px-1.5 py-0.5 text-[10px] ${
-              activeTab === 'dateRange'
-                ? 'bg-amber-700/80 text-amber-50'
-                : 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
-            }`}
-          >
-            {formatIsoToShortVi(month.dateRangeStart)}–{formatIsoToShortVi(month.dateRangeEnd)}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('notes')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-            activeTab === 'notes'
-              ? 'bg-amber-600 text-white shadow-2xs'
-              : 'text-slate-600 hover:bg-white hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-        >
-          <MessageSquareText className="h-3.5 w-3.5" />
-          <span>Ghi chú tháng</span>
-          {activeNotesCount > 0 && (
-            <span
-              className={`rounded-md px-1.5 py-0.5 text-[10px] ${
-                activeTab === 'notes'
-                  ? 'bg-amber-700/80 text-amber-50'
-                  : 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-300'
-              }`}
-            >
-              {activeNotesCount}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {/* ================================================================ */}
-      {/* TAB 1: BILLS INPUTS                                              */}
-      {/* ================================================================ */}
-      {activeTab === 'bills' && (
-        <form onSubmit={handleSubmitBills} className="p-4 sm:p-5">
           {isLocked && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-              <Lock className="h-4 w-4 shrink-0" />
-              <span>
-                {month.monthLabel} đang khóa sổ — không thể sửa hóa đơn (vẫn giữ quyền xác nhận chuyển khoản và cập nhật ghi chú).
-              </span>
+            <div className="mb-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs text-[var(--color-muted-foreground)]">
+              Tháng đang khóa sổ — mở khóa để sửa hóa đơn (vẫn xác nhận chuyển khoản và sửa ghi chú được).
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tiền điện, nước (nghìn đồng)
               </label>
               <input
@@ -445,15 +432,15 @@ export function AdminPanel({
                 disabled={isLocked}
                 value={electricityWaterFee}
                 onChange={(e) => setElectricityWaterFee(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
+                className={inputClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Hiển thị: {formatVnd(parsedBills.electricityWaterFee)}
+              <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                = {formatVnd(parsedBills.electricityWaterFee)}
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tiền Wifi (nghìn đồng)
               </label>
               <input
@@ -463,15 +450,15 @@ export function AdminPanel({
                 disabled={isLocked}
                 value={wifiFee}
                 onChange={(e) => setWifiFee(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
+                className={inputClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Hiển thị: {formatVnd(parsedBills.wifiFee)}
+              <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                = {formatVnd(parsedBills.wifiFee)}
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Tiền vệ sinh (nghìn đồng)
               </label>
               <input
@@ -481,15 +468,15 @@ export function AdminPanel({
                 disabled={isLocked}
                 value={cleaningFee}
                 onChange={(e) => setCleaningFee(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
+                className={inputClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Hiển thị: {formatVnd(parsedBills.cleaningFee)} (trừ cố định ở Khang)
+              <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                = {formatVnd(parsedBills.cleaningFee)} (Khang ứng)
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Đơn giá nước / bình (nghìn đồng)
               </label>
               <input
@@ -499,15 +486,15 @@ export function AdminPanel({
                 disabled={isLocked}
                 value={waterUnitPrice}
                 onChange={(e) => setWaterUnitPrice(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
+                className={inputClass}
               />
-              <p className="mt-0.5 text-[11px] text-slate-400">
-                Mỗi người không lấy trả: {formatVnd(parsedBills.waterUnitPrice / 5)} / bình
+              <p className="mt-1 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                {formatVnd(parsedBills.waterUnitPrice / 5)} / bình / người
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Số ngày ở mặc định
               </label>
               <input
@@ -517,12 +504,12 @@ export function AdminPanel({
                 disabled={isLocked}
                 value={defaultDays}
                 onChange={(e) => setDefaultDays(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
+                className={inputClass}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Số ngày Wifi mặc định
               </label>
               <input
@@ -532,42 +519,37 @@ export function AdminPanel({
                 disabled={isLocked}
                 value={defaultWifiDays}
                 onChange={(e) => setDefaultWifiDays(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:disabled:bg-slate-800/50"
+                className={inputClass}
               />
             </div>
           </div>
 
           {billsError && (
-            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <div className="mt-3 rounded-lg border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] px-3 py-2 text-xs text-[var(--color-destructive)]">
               {billsError}
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Chỉ ghi vào ô Input, tuyệt đối giữ nguyên công thức trên Google Sheets.
-            </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-divider)] pt-3.5">
+            <span className="text-[11px] text-[var(--color-muted-foreground)]">
+              Chỉ ghi vào ô Input, giữ nguyên công thức trên Google Sheets.
+            </span>
             <div className="flex items-center gap-2">
               {isBillsDirty && !isLocked && (
                 <button
                   type="button"
                   onClick={handleResetBills}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="min-h-9 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
                   Hoàn tác
                 </button>
               )}
               <button
                 type="submit"
                 disabled={isLocked || !isBillsDirty || savingBills}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:bg-[var(--color-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {savingBills ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
+                {savingBills && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Lưu hóa đơn</span>
               </button>
             </div>
@@ -575,28 +557,22 @@ export function AdminPanel({
         </form>
       )}
 
-      {/* ================================================================ */}
-      {/* TAB 2: DATE PICKER RANGE LIMITS                                  */}
-      {/* ================================================================ */}
-      {activeTab === 'dateRange' && (
-        <form onSubmit={handleSubmitDateRange} className="p-4 sm:p-5">
+      {/* TAB 2: DATE RANGE */}
+      {openTab === 'dateRange' && (
+        <form
+          onSubmit={handleSubmitDateRange}
+          className="border-t border-[var(--color-border)] p-4 sm:p-5"
+        >
           {isLocked && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-              <Lock className="h-4 w-4 shrink-0" />
-              <span>
-                {month.monthLabel} đang khóa sổ — hãy mở khóa trước khi thay đổi giới hạn Date Picker.
-              </span>
+            <div className="mb-4 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs text-[var(--color-muted-foreground)]">
+              Tháng đang khóa sổ — mở khóa để thay đổi giới hạn Date Picker.
             </div>
           )}
 
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Giới hạn khoảng ngày thành viên được phép chọn vắng cho <strong>{month.monthLabel}</strong> (hỗ trợ cả chu kỳ vắt qua 2 tháng dương lịch như <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800">26/11 → 25/12</code> hoặc <code className="rounded bg-slate-100 px-1 py-0.5 dark:bg-slate-800">01/12 → 02/01</code>). Không áp dụng cho ngày lấy nước uống.
-          </p>
-
-          <div className="mt-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Từ ngày (Ngày bắt đầu chu kỳ — dd/mm/yyyy)
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                Từ ngày (dd/mm/yyyy)
               </label>
               <div className="mt-1">
                 <ViDateInput
@@ -607,14 +583,14 @@ export function AdminPanel({
                     setShowPruneConfirm(false);
                     setRangeError(null);
                   }}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="min-h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs font-medium text-[var(--color-foreground)] disabled:opacity-50 sm:min-h-9"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Đến ngày (Ngày kết thúc chu kỳ — dd/mm/yyyy)
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
+                Đến ngày (dd/mm/yyyy)
               </label>
               <div className="mt-1">
                 <ViDateInput
@@ -625,31 +601,26 @@ export function AdminPanel({
                     setShowPruneConfirm(false);
                     setRangeError(null);
                   }}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-teal-500 disabled:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  className="min-h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs font-medium text-[var(--color-foreground)] disabled:opacity-50 sm:min-h-9"
                 />
               </div>
             </div>
           </div>
 
-          {/* Summary bar + quick apply as defaultDays */}
-          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-800/40">
-            <div className="text-xs text-slate-700 dark:text-slate-200">
-              {isRangeInvalid ? (
-                <span className="font-semibold text-rose-600 dark:text-rose-400">
-                  Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.
-                </span>
-              ) : (
-                <>
-                  Tổng số ngày trong khoảng:{' '}
-                  <strong className="text-sm text-teal-700 dark:text-teal-300">
-                    {rangeTotalDays} ngày
-                  </strong>{' '}
-                  <span className="text-slate-400">
-                    ({formatIsoToFullVi(rangeStart)} – {formatIsoToFullVi(rangeEnd)} · hiện tại mặc định: {month.defaultDays} ngày)
-                  </span>
-                </>
-              )}
-            </div>
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/60 px-3.5 py-2.5 text-xs tabular-nums">
+            {isRangeInvalid ? (
+              <span className="font-medium text-[var(--color-destructive)]">
+                Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.
+              </span>
+            ) : (
+              <span className="text-[var(--color-muted-foreground)]">
+                Chu kỳ:{' '}
+                <strong className="font-semibold text-[var(--color-foreground)]">
+                  {rangeTotalDays} ngày
+                </strong>{' '}
+                ({formatIsoToFullVi(rangeStart)} – {formatIsoToFullVi(rangeEnd)})
+              </span>
+            )}
 
             {!isRangeInvalid && !isLocked && (
               <button
@@ -663,71 +634,65 @@ export function AdminPanel({
                     setDefaultDays(String(month.defaultDays));
                   }
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`inline-flex min-h-8 items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium transition ${
                   applyRangeAsDefaultDays
-                    ? 'bg-teal-600 text-white'
-                    : 'border border-teal-300 bg-teal-50 text-teal-800 hover:bg-teal-100 dark:border-teal-700 dark:bg-teal-950/50 dark:text-teal-200'
+                    ? 'bg-[var(--color-accent)] text-[var(--color-on-accent)]'
+                    : 'border border-[var(--color-accent-border)] bg-[var(--color-accent-tint)] text-[#047857] dark:text-[#34D399]'
                 }`}
               >
-                {applyRangeAsDefaultDays && <Check className="h-3.5 w-3.5" />}
-                <span>Áp dụng làm Số ngày ở mặc định ({rangeTotalDays} ngày)</span>
+                {applyRangeAsDefaultDays && <Check className="h-3 w-3" aria-hidden="true" />}
+                <span>Áp dụng làm Số ngày ở mặc định ({rangeTotalDays})</span>
               </button>
             )}
           </div>
 
-          {/* Affected members warning */}
           {affectedMembers.length > 0 && !isRangeInvalid && (
-            <div className="mt-3.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-200">
-              <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <div className="flex-1">
-                  <p className="font-bold">
-                    Cảnh báo: {affectedMembers.length} thành viên có ngày vắng nằm ngoài phạm vi mới
-                  </p>
-                  <ul className="mt-1.5 list-disc space-y-0.5 pl-4">
-                    {affectedMembers.map((item) => (
-                      <li key={item.member}>
-                        <strong>{item.member}:</strong>{' '}
-                        {item.outOfRangeDates.map(formatIsoToShortVi).join(', ')}
-                      </li>
-                    ))}
-                  </ul>
+            <div className="mt-3.5 rounded-lg border border-[var(--color-warning-border)] bg-[var(--color-warning-tint)] p-3.5 text-xs text-[var(--color-warning)]">
+              <p className="font-semibold">
+                {affectedMembers.length} thành viên có ngày vắng nằm ngoài phạm vi mới:
+              </p>
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-4 tabular-nums">
+                {affectedMembers.map((item) => (
+                  <li key={item.member}>
+                    <strong>{item.member}:</strong>{' '}
+                    {item.outOfRangeDates.map(formatIsoToShortVi).join(', ')}
+                  </li>
+                ))}
+              </ul>
 
-                  {showPruneConfirm && !isLocked && (
-                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-amber-200 pt-2.5 dark:border-amber-800/60">
-                      <button
-                        type="button"
-                        disabled={savingRange}
-                        onClick={() => void executeSaveDateRange(true)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
-                      >
-                        {savingRange && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Tự động loại bỏ các ngày ngoài giới hạn & Lưu
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowPruneConfirm(false)}
-                        className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-amber-700 dark:bg-slate-900 dark:text-slate-200"
-                      >
-                        Hủy thao tác
-                      </button>
-                    </div>
-                  )}
+              {showPruneConfirm && !isLocked && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[var(--color-warning-border)] pt-2.5">
+                  <button
+                    type="button"
+                    disabled={savingRange}
+                    onClick={() => void executeSaveDateRange(true)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md bg-[var(--color-destructive)] px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-55"
+                  >
+                    {savingRange && <Loader2 className="h-3 w-3 animate-spin" />}
+                    Tự động loại bỏ các ngày ngoài giới hạn & Lưu
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPruneConfirm(false)}
+                    className="min-h-9 rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-1.5 text-xs font-medium text-[var(--color-foreground)]"
+                  >
+                    Hủy
+                  </button>
                 </div>
-              </div>
+              )}
             </div>
           )}
 
           {rangeError && (
-            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <div className="mt-3 rounded-lg border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] px-3 py-2 text-xs text-[var(--color-destructive)]">
               {rangeError}
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Mọi ngày ngoài khoảng sẽ bị vô hiệu hóa trên Date Picker và chặn ở phía server.
-            </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-divider)] pt-3.5">
+            <span className="text-[11px] text-[var(--color-muted-foreground)]">
+              Hỗ trợ chu kỳ vắt qua 2 tháng. Không áp dụng cho ngày lấy nước uống.
+            </span>
             <div className="flex items-center gap-2">
               {isRangeDirty && !isLocked && (
                 <button
@@ -739,58 +704,41 @@ export function AdminPanel({
                     setShowPruneConfirm(false);
                     setRangeError(null);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="min-h-9 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
                   Hoàn tác
                 </button>
               )}
               <button
                 type="submit"
                 disabled={isLocked || isRangeInvalid || !isRangeDirty || savingRange}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:bg-[var(--color-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {savingRange ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
-                <span>Lưu giới hạn ngày</span>
+                {savingRange && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Lưu giới hạn</span>
               </button>
             </div>
           </div>
         </form>
       )}
 
-      {/* ================================================================ */}
-      {/* TAB 3: ADMIN NOTES (ALLOWED EVEN WHEN LOCKED!)                   */}
-      {/* ================================================================ */}
-      {activeTab === 'notes' && (
-        <form onSubmit={handleSubmitNotes} className="p-4 sm:p-5">
-          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-            <span>
-              Khung ghi chú chỉ tự hiện ở chế độ xem của thành viên khi có nội dung (tự ẩn hoàn toàn khi trống).
-            </span>
-            {isLocked && (
-              <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
-                Vẫn cập nhật được khi đã khóa sổ
-              </span>
-            )}
-          </div>
-
-          {/* Month-wide note */}
+      {/* TAB 3: NOTES (ALLOWED EVEN WHEN LOCKED) */}
+      {openTab === 'notes' && (
+        <form
+          onSubmit={handleSubmitNotes}
+          className="border-t border-[var(--color-border)] p-4 sm:p-5"
+        >
           <div>
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                 Ghi chú chung tháng (hiển thị với cả 7 thành viên)
               </label>
               {monthNote.trim() && (
                 <button
                   type="button"
                   onClick={() => setMonthNote('')}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-600 hover:underline dark:text-rose-400"
+                  className="text-[11px] text-[var(--color-muted-foreground)] hover:text-[var(--color-destructive)]"
                 >
-                  <Eraser className="h-3 w-3" />
                   Xóa
                 </button>
               )}
@@ -799,15 +747,14 @@ export function AdminPanel({
               rows={2}
               value={monthNote}
               onChange={(e) => setMonthNote(e.target.value)}
-              placeholder="Ví dụ: Hạn chuyển khoản trước ngày 05 hàng tháng, ghi rõ tên khi CK..."
-              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              placeholder="Để trống để ẩn..."
+              className="mt-1.5 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3 py-2 text-xs text-[var(--color-foreground)]"
             />
           </div>
 
-          {/* Individual member notes */}
           <div className="mt-4">
-            <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-              Ghi chú riêng cho từng thành viên (chỉ người đó nhìn thấy trong khung cá nhân)
+            <p className="text-[11px] font-medium text-[var(--color-muted-foreground)]">
+              Ghi chú riêng từng thành viên
             </p>
             <div className="mt-2 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {MEMBERS.map((member) => {
@@ -815,22 +762,19 @@ export function AdminPanel({
                 return (
                   <div
                     key={member}
-                    className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-800/40"
+                    className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/50 p-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100">
-                        <span>{member}</span>
-                        {val.trim() && (
-                          <span className="h-1.5 w-1.5 rounded-full bg-teal-500" />
-                        )}
-                      </label>
+                      <span className="text-xs font-semibold text-[var(--color-foreground)]">
+                        {member}
+                      </span>
                       {val.trim() && (
                         <button
                           type="button"
                           onClick={() =>
                             setMemberNotes((prev) => ({ ...prev, [member]: '' }))
                           }
-                          className="text-[11px] font-medium text-rose-600 hover:underline dark:text-rose-400"
+                          className="text-[11px] text-[var(--color-muted-foreground)] hover:text-[var(--color-destructive)]"
                         >
                           Xóa
                         </button>
@@ -845,8 +789,8 @@ export function AdminPanel({
                           [member]: e.target.value,
                         }))
                       }
-                      placeholder={`Ghi chú riêng cho ${member} (để trống để ẩn)...`}
-                      className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-teal-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                      placeholder={`Ghi chú cho ${member}...`}
+                      className="mt-1.5 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-1.5 text-xs text-[var(--color-foreground)]"
                     />
                   </div>
                 );
@@ -855,15 +799,15 @@ export function AdminPanel({
           </div>
 
           {notesError && (
-            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300">
+            <div className="mt-3 rounded-lg border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] px-3 py-2 text-xs text-[var(--color-destructive)]">
               {notesError}
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3.5 dark:border-slate-800">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hỗ trợ xuống dòng · Tự đồng bộ khi sửa trực tiếp trên Google Sheets.
-            </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-divider)] pt-3.5">
+            <span className="text-[11px] text-[var(--color-muted-foreground)]">
+              Tự ẩn với thành viên nếu để trống · Cập nhật được cả khi đã khóa sổ.
+            </span>
             <div className="flex items-center gap-2">
               {isNotesDirty && (
                 <button
@@ -876,22 +820,17 @@ export function AdminPanel({
                     });
                     setNotesError(null);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  className="min-h-9 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-muted-foreground)] hover:text-[var(--color-foreground)]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
                   Hoàn tác
                 </button>
               )}
               <button
                 type="submit"
                 disabled={!isNotesDirty || savingNotes}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--color-on-primary)] transition hover:bg-[var(--color-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {savingNotes ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
+                {savingNotes && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>Lưu ghi chú</span>
               </button>
             </div>

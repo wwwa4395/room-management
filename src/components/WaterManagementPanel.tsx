@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Droplets, Loader2, Lock, Plus, Trash2, Zap } from 'lucide-react';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { isWaterManager, WATER_MANAGERS } from '../constants/room';
 import type { MemberName, MonthBlock, WaterEntry } from '../types';
 import { formatVnd } from '../utils/calculations';
@@ -120,21 +120,20 @@ export function WaterManagementPanel({
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-slate-800 sm:px-5">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300">
-            <Droplets className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
-              {canManage ? 'Quản lý nước uống' : 'Lịch sử lấy nước uống'}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {month.monthLabel} · Tổng <strong>{totalBottles} bình</strong> (Minh: {minhCount}, Trọng: {trongCount}) ·{' '}
-              {formatVnd(totalBottles * month.waterUnitPrice)}
-            </p>
-          </div>
+    <section className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3.5 sm:px-5">
+        <div>
+          <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
+            {canManage ? 'Quản lý nước uống' : 'Lịch sử nước uống'}
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--color-muted-foreground)] tabular-nums">
+            Tổng{' '}
+            <strong className="font-semibold text-[var(--color-foreground)]">
+              {totalBottles} bình
+            </strong>{' '}
+            (Minh: {minhCount} · Trọng: {trongCount}) ·{' '}
+            {formatVnd(totalBottles * month.waterUnitPrice)}
+          </p>
         </div>
 
         {canManage && (
@@ -142,47 +141,43 @@ export function WaterManagementPanel({
             type="button"
             disabled={isLocked || quickAdding}
             onClick={handleQuickAddToday}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3.5 py-1.5 text-xs font-semibold text-[var(--color-on-accent)] transition hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-45 sm:min-h-8"
             title={
               isLocked
                 ? 'Tháng đã khóa sổ'
-                : `Ghi nhanh +1 bình cho ${currentUser} ngày ${formatIsoToFullVi(getTodayIso())}`
+                : `Ghi +1 bình cho ${currentUser} ngày ${formatIsoToFullVi(getTodayIso())}`
             }
           >
             {quickAdding ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
             ) : (
-              <Zap className="h-3.5 w-3.5" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>+1 bình hôm nay ({currentUser})</span>
+            <span>+1 bình hôm nay</span>
           </button>
         )}
       </div>
 
       <div className="p-4 sm:p-5">
-        {/* Add Water Form (Only Minh & Trọng) */}
         {canManage && (
-          <div className="mb-5">
+          <div className="mb-4">
             {isLocked ? (
-              <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
-                <Lock className="h-4 w-4 shrink-0" />
-                <span>
-                  {month.monthLabel} đã khóa sổ — không thể thêm hoặc xóa lượt lấy nước.
-                </span>
+              <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)] px-3.5 py-2.5 text-xs text-[var(--color-muted-foreground)]">
+                {month.monthLabel} đã khóa sổ — không thể thêm hoặc xóa lượt lấy nước.
               </div>
             ) : (
               <form
                 onSubmit={handleFormSubmit}
-                className="grid grid-cols-1 gap-3 rounded-xl border border-sky-200/80 bg-sky-50/50 p-3.5 sm:grid-cols-12 dark:border-sky-900/60 dark:bg-sky-950/25"
+                className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/60 p-3.5 sm:grid-cols-12"
               >
                 <div className="sm:col-span-3">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                     Người lấy
                   </label>
                   <select
                     value={selectedMember}
                     onChange={(e) => setSelectedMember(e.target.value as 'Minh' | 'Trọng')}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="mt-1 min-h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-2 text-xs font-medium text-[var(--color-foreground)] sm:min-h-9"
                   >
                     {WATER_MANAGERS.map((m) => (
                       <option key={m} value={m}>
@@ -193,20 +188,20 @@ export function WaterManagementPanel({
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                     Ngày lấy (dd/mm/yyyy)
                   </label>
                   <div className="mt-1">
                     <ViDateInput
                       value={date}
                       onChange={setDate}
-                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      className="min-h-10 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-2 text-xs font-medium text-[var(--color-foreground)] sm:min-h-9"
                     />
                   </div>
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  <label className="block text-[11px] font-medium text-[var(--color-muted-foreground)]">
                     Số bình
                   </label>
                   <input
@@ -215,7 +210,7 @@ export function WaterManagementPanel({
                     max={20}
                     value={bottles}
                     onChange={(e) => setBottles(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    className="mt-1 min-h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-2.5 py-2 text-xs font-medium text-[var(--color-foreground)] tabular-nums sm:min-h-9"
                   />
                 </div>
 
@@ -223,12 +218,12 @@ export function WaterManagementPanel({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60 dark:bg-teal-600 dark:hover:bg-teal-700"
+                    className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-2 text-xs font-semibold text-[var(--color-on-primary)] transition hover:bg-[var(--color-primary-hover)] disabled:opacity-55 sm:min-h-9"
                   >
                     {submitting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Plus className="h-4 w-4" />
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                     <span>Thêm lượt</span>
                   </button>
@@ -239,14 +234,13 @@ export function WaterManagementPanel({
         )}
 
         {error && (
-          <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300">
+          <div className="mb-4 rounded-lg border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] px-3 py-2 text-xs text-[var(--color-destructive)]">
             {error}
           </div>
         )}
 
-        {/* Water Log List */}
         {monthLogs.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-sm text-slate-400 dark:border-slate-800">
+          <p className="rounded-lg border border-dashed border-[var(--color-border)] py-6 text-center text-xs text-[var(--color-muted-foreground)]">
             Chưa có lượt lấy nước nào trong {month.monthLabel}.
           </p>
         ) : (
@@ -254,25 +248,19 @@ export function WaterManagementPanel({
             {monthLogs.map((log) => (
               <div
                 key={log.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-800/40"
+                className="flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-muted)]/50 px-3 py-2.5"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`rounded-md px-2 py-0.5 text-xs font-bold ${
-                        log.member === 'Minh'
-                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-300'
-                          : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/50 dark:text-indigo-300'
-                      }`}
-                    >
+                    <span className="text-xs font-semibold text-[var(--color-foreground)]">
                       {log.member}
                     </span>
-                    <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                    <span className="rounded bg-[var(--color-accent-tint)] px-1.5 py-0.5 text-[11px] font-medium text-[#047857] tabular-nums dark:text-[#34D399]">
                       {log.bottles} bình
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                    Ngày lấy: {formatIsoToFullVi(log.date)}
+                  <p className="mt-0.5 text-[11px] text-[var(--color-muted-foreground)] tabular-nums">
+                    {formatIsoToFullVi(log.date)}
                   </p>
                 </div>
 
@@ -281,14 +269,14 @@ export function WaterManagementPanel({
                     type="button"
                     disabled={deletingId === log.id}
                     onClick={() => handleDelete(log.id)}
-                    className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-950/60 dark:hover:text-rose-400"
-                    title="Xóa lượt lấy nước này"
-                    aria-label="Xóa lượt lấy nước"
+                    className="flex min-h-9 min-w-9 items-center justify-center rounded-md text-[var(--color-muted-foreground)] transition hover:bg-[var(--color-destructive-tint)] hover:text-[var(--color-destructive)] disabled:opacity-50"
+                    title="Xóa lượt lấy nước"
+                    aria-label={`Xóa lượt lấy nước của ${log.member} ngày ${formatIsoToFullVi(log.date)}`}
                   >
                     {deletingId === log.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                     ) : (
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                   </button>
                 )}

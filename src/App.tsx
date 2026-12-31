@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  CalendarPlus,
-  CheckCircle2,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { Plus, RefreshCw, X } from 'lucide-react';
 import { AbsentDatePickerModal } from './components/AbsentDatePickerModal';
 import { AdminNotesCard } from './components/AdminNotesCard';
 import { AdminPanel } from './components/AdminPanel';
@@ -75,7 +67,8 @@ function getInitialDarkMode(): boolean {
   } catch {
     // ignore
   }
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  // MASTER.md (Trust Blue + Emerald on Dark Slate) defaults to Dark mode
+  return true;
 }
 
 function getInitialAdminKey(): string {
@@ -84,6 +77,52 @@ function getInitialAdminKey(): string {
   } catch {
     return '';
   }
+}
+
+function LoadingSkeleton() {
+  return (
+    <div className="space-y-5" aria-busy="true" aria-label="Đang tải dữ liệu Phòng 1204">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="h-52 animate-pulse rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-6 lg:col-span-7">
+          <div className="h-3 w-36 rounded bg-[var(--color-muted)]" />
+          <div className="mt-4 h-9 w-48 rounded bg-[var(--color-muted)]" />
+          <div className="mt-5 grid grid-cols-4 gap-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-12 rounded-lg bg-[var(--color-muted)]" />
+            ))}
+          </div>
+        </div>
+        <div className="h-52 animate-pulse rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 lg:col-span-5">
+          <div className="h-3 w-28 rounded bg-[var(--color-muted)]" />
+          <div className="mt-3 h-2 w-full rounded-full bg-[var(--color-muted)]" />
+          <div className="mt-5 grid grid-cols-2 gap-2.5">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-14 rounded-lg bg-[var(--color-muted)]" />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-card)]">
+        <div className="h-14 border-b border-[var(--color-border)] bg-[var(--color-card)] px-5 py-4">
+          <div className="h-4 w-44 animate-pulse rounded bg-[var(--color-muted)]" />
+        </div>
+        <div className="divide-y divide-[var(--color-divider)]">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <div
+              key={i}
+              className="flex h-14 animate-pulse items-center justify-between px-5"
+            >
+              <div className="h-3.5 w-24 rounded bg-[var(--color-muted)]" />
+              <div className="h-3.5 w-16 rounded bg-[var(--color-muted)]" />
+              <div className="h-3.5 w-20 rounded bg-[var(--color-muted)]" />
+              <div className="h-6 w-20 rounded-full bg-[var(--color-muted)]" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function App() {
@@ -117,10 +156,9 @@ export function App() {
     setToast({ id, type, text });
     setTimeout(() => {
       setToast((prev) => (prev && prev.id === id ? null : prev));
-    }, 3800);
+    }, 3600);
   }, []);
 
-  // Apply Dark/Light class on <html>
   useEffect(() => {
     const root = document.documentElement;
     if (darkMode) {
@@ -132,7 +170,6 @@ export function App() {
     }
   }, [darkMode]);
 
-  // Initial load & refresh
   const loadData = useCallback(
     async (options: { isRefresh?: boolean } = {}) => {
       if (options.isRefresh) {
@@ -178,7 +215,6 @@ export function App() {
     void loadData();
   }, [loadData]);
 
-  // Sorted months newest-first
   const sortedMonths = useMemo(() => {
     if (!db) return [];
     return [...db.months].sort((a, b) => compareMonthLabels(b.monthLabel, a.monthLabel));
@@ -191,7 +227,6 @@ export function App() {
     );
   }, [sortedMonths, selectedMonthLabel]);
 
-  // Apply live draft bill overrides (if Admin is editing bills before Save)
   const displayMonth: MonthBlock | null = useMemo(() => {
     if (!selectedMonth) return null;
     if (!draftBills) return selectedMonth;
@@ -212,7 +247,6 @@ export function App() {
     });
   }, [displayMonth, db, draftBills]);
 
-  // Helper to merge updated month/logs into state
   const applyUpdatedMonth = useCallback(
     (
       updatedMonth: MonthBlock | null,
@@ -239,13 +273,11 @@ export function App() {
     [],
   );
 
-  // Handlers
   const handleSelectUser = (member: MemberName) => {
     setCurrentUser(member);
     localStorage.setItem(USER_STORAGE_KEY, member);
     setIsUserModalOpen(false);
 
-    // Khi chọn tên Khang (Admin) mà chưa mở khóa -> mở form nhập mã khóa quản lý
     if (member === ADMIN_MEMBER && !isAdminUnlocked) {
       setIsAdminUnlockOpen(true);
     }
@@ -258,14 +290,14 @@ export function App() {
     }
     sessionStorage.setItem(ADMIN_SESSION_KEY, key);
     setAdminKey(key);
-    showToast('success', 'Đã mở khóa quyền Quản lý trong phiên làm việc này.');
+    showToast('success', 'Đã mở khóa quyền quản lý.');
   };
 
   const handleLockAdmin = () => {
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
     setAdminKey('');
     setDraftBills(null);
-    showToast('success', 'Đã khóa lại quyền Quản lý.');
+    showToast('success', 'Đã khóa quyền quản lý.');
   };
 
   const handleAdminError = (err: unknown) => {
@@ -296,7 +328,7 @@ export function App() {
         adminKey: adminKey || undefined,
       });
       applyUpdatedMonth(res.month, { auditLogs: res.auditLogs });
-      showToast('success', `Đã cập nhật ngày ở (${daysStayed} ngày) cho ${currentUser}.`);
+      showToast('success', `Đã lưu ngày ở (${daysStayed} ngày) cho ${currentUser}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể lưu ngày ở.';
       showToast('error', msg);
@@ -318,7 +350,7 @@ export function App() {
       showToast(
         'success',
         updated?.paymentStatus === 'Chờ xác nhận'
-          ? 'Đã gửi báo chuyển khoản — chờ Khang xác nhận.'
+          ? 'Đã báo chuyển khoản — chờ Khang xác nhận.'
           : 'Đã hủy báo chuyển khoản.',
       );
     } catch (err) {
@@ -343,8 +375,8 @@ export function App() {
       showToast(
         'success',
         confirmed
-          ? `Đã xác nhận ${member} hoàn tất chuyển khoản.`
-          : `Đã chuyển trạng thái của ${member} về Chưa đóng.`,
+          ? `Đã xác nhận thanh toán cho ${member}.`
+          : `Đã chuyển ${member} về Chưa đóng.`,
       );
     } catch (err) {
       try {
@@ -372,10 +404,7 @@ export function App() {
       waterLogs: res.waterLogs,
       auditLogs: res.auditLogs,
     });
-    showToast(
-      'success',
-      `Đã ghi +${params.bottles} bình nước (${params.member}).`,
-    );
+    showToast('success', `Đã thêm ${params.bottles} bình (${params.member}).`);
   };
 
   const handleDeleteWater = async (id: string) => {
@@ -414,10 +443,7 @@ export function App() {
         input,
       });
       applyUpdatedMonth(res.month, { auditLogs: res.auditLogs });
-      showToast(
-        'success',
-        `Đã cập nhật giới hạn Date Picker ngày vắng cho ${selectedMonth.monthLabel}.`,
-      );
+      showToast('success', `Đã lưu giới hạn ngày vắng ${selectedMonth.monthLabel}.`);
     } catch (err) {
       handleAdminError(err);
     }
@@ -433,7 +459,7 @@ export function App() {
         notes,
       });
       applyUpdatedMonth(res.month, { auditLogs: res.auditLogs });
-      showToast('success', `Đã lưu ghi chú cho ${selectedMonth.monthLabel}.`);
+      showToast('success', `Đã lưu ghi chú ${selectedMonth.monthLabel}.`);
     } catch (err) {
       handleAdminError(err);
     }
@@ -477,7 +503,7 @@ export function App() {
       });
       applyUpdatedMonth(res.month, { auditLogs: res.auditLogs });
       setSelectedMonthLabel(res.month.monthLabel);
-      showToast('success', `Đã tạo ${res.month.monthLabel} thành công.`);
+      showToast('success', `Đã tạo ${res.month.monthLabel}.`);
     } catch (err) {
       handleAdminError(err);
     }
@@ -488,7 +514,7 @@ export function App() {
     setDb(fresh);
     setSelectedMonthLabel(fresh.months[0]?.monthLabel ?? '');
     setDraftBills(null);
-    showToast('success', 'Đã khôi phục dữ liệu mẫu Tháng 12/2026.');
+    showToast('success', 'Đã khôi phục dữ liệu mẫu.');
   };
 
   const existingMonthLabels = useMemo(
@@ -497,7 +523,7 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-foreground)] transition-colors">
       <Header
         isLiveSync={liveSync}
         months={sortedMonths}
@@ -518,55 +544,45 @@ export function App() {
         onResetDemo={!liveSync ? handleResetDemo : undefined}
       />
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:py-6">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
         {loading ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white py-20 dark:border-slate-800 dark:bg-slate-900">
-            <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
-            <p className="mt-3 text-sm font-medium text-slate-500 dark:text-slate-400">
-              Đang tải dữ liệu Phòng 1204...
-            </p>
-          </div>
+          <LoadingSkeleton />
         ) : loadError ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center dark:border-rose-900/60 dark:bg-rose-950/40">
-            <AlertCircle className="mx-auto h-8 w-8 text-rose-600 dark:text-rose-400" />
-            <h2 className="mt-2 text-base font-bold text-rose-800 dark:text-rose-200">
+          <div className="rounded-xl border border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] p-6 text-center">
+            <h2 className="text-sm font-semibold text-[var(--color-destructive)]">
               Không thể tải dữ liệu
             </h2>
-            <p className="mt-1 text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
+            <p className="mt-1 text-xs text-[var(--color-destructive)] opacity-90">
+              {loadError}
+            </p>
             <button
               type="button"
               onClick={() => void loadData()}
-              className="mt-4 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700"
+              className="mt-4 min-h-10 rounded-lg bg-[var(--color-destructive)] px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
             >
               Thử lại
             </button>
           </div>
         ) : selectedMonth && displayMonth && computedMonth && db ? (
           <>
-            {/* Quick prompt when Khang is selected but Admin is still locked */}
+            {/* Compact unlock bar when Khang is selected and Admin is locked */}
             {currentUser === ADMIN_MEMBER && !isAdminUnlocked && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                  <span>
-                    Bạn đang chọn tài khoản Quản lý (<strong>Khang</strong>). Mở khóa bằng mã{' '}
-                    <code className="rounded bg-amber-200/70 px-1 py-0.5 dark:bg-amber-900/60">
-                      ADMIN_KEY
-                    </code>{' '}
-                    để tạo tháng mới, sửa hóa đơn, xác nhận chuyển khoản, khóa sổ và xem Audit Log.
-                  </span>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--color-primary-border)] bg-[var(--color-primary-tint)] px-4 py-2.5 text-xs">
+                <span className="text-[var(--color-foreground)]">
+                  Đang xem với tên <strong>Khang</strong> — mở khóa bằng{' '}
+                  <code className="font-mono">ADMIN_KEY</code> để chỉnh hóa đơn, xác nhận thanh toán và xem Audit Log.
+                </span>
                 <button
                   type="button"
                   onClick={() => setIsAdminUnlockOpen(true)}
-                  className="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
+                  className="min-h-8 rounded-md bg-[var(--color-primary)] px-3 py-1 text-xs font-semibold text-[var(--color-on-primary)] transition hover:bg-[var(--color-primary-hover)]"
                 >
-                  Mở khóa ngay
+                  Mở khóa quản lý
                 </button>
               </div>
             )}
 
-            {/* Personal Summary Card + KPIs */}
+            {/* Personal Balance + Room Snapshot Bento Row */}
             {currentUser && (
               <MemberSummaryCard
                 month={displayMonth}
@@ -578,12 +594,12 @@ export function App() {
               />
             )}
 
-            {/* Admin Notes Callout (automatically hidden when both general & personal notes are empty) */}
+            {/* Admin Notes Callout (auto-hidden when empty) */}
             {currentUser && (
               <AdminNotesCard month={selectedMonth} currentUser={currentUser} />
             )}
 
-            {/* Admin Panel (when unlocked) */}
+            {/* Collapsible App Shell Admin Toolbar (when unlocked) */}
             {isAdminUnlocked && (
               <AdminPanel
                 month={selectedMonth}
@@ -596,7 +612,7 @@ export function App() {
               />
             )}
 
-            {/* Main Room Expense Table */}
+            {/* Room Expense Ledger (Cards on mobile, Table on desktop) */}
             <ExpenseTable
               month={displayMonth}
               computed={computedMonth}
@@ -609,7 +625,7 @@ export function App() {
               onAdminConfirmPayment={handleAdminConfirmPayment}
             />
 
-            {/* Drinking Water Management Panel (interactive for Minh & Trọng, transparent log for others) */}
+            {/* Drinking Water Panel */}
             {currentUser && (
               <WaterManagementPanel
                 month={selectedMonth}
@@ -630,31 +646,30 @@ export function App() {
             )}
           </>
         ) : (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900 sm:p-10">
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">
+          <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] p-8 text-center">
+            <h2 className="text-sm font-semibold text-[var(--color-foreground)]">
               Chưa có dữ liệu tháng nào
             </h2>
-            <p className="mx-auto mt-2 max-w-lg text-sm text-slate-500 dark:text-slate-400">
-              Bạn có thể chạy hàm <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">initSheets()</code> trong Google Apps Script để nạp sẵn dữ liệu mẫu <strong>Tháng 12/2026</strong>, hoặc tạo tháng mới trực tiếp ngay tại đây.
+            <p className="mx-auto mt-1.5 max-w-md text-xs text-[var(--color-muted-foreground)]">
+              Chạy <code className="rounded bg-[var(--color-muted)] px-1 py-0.5 font-mono">initSheets()</code> trên Google Apps Script để nạp Tháng 12/2026 hoặc tạo tháng mới ngay bên dưới.
             </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               {isAdminUnlocked ? (
                 <button
                   type="button"
                   onClick={() => setIsCreateMonthOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-teal-700"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--color-on-accent)] hover:bg-[var(--color-accent-hover)]"
                 >
-                  <CalendarPlus className="h-4 w-4" />
-                  <span>+ Tạo tháng mới</span>
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tạo tháng mới</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setIsAdminUnlockOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-amber-700"
+                  className="min-h-10 rounded-lg bg-[var(--color-primary)] px-3.5 py-2 text-xs font-semibold text-[var(--color-on-primary)] hover:bg-[var(--color-primary-hover)]"
                 >
-                  <ShieldCheck className="h-4 w-4" />
-                  <span>Mở khóa quản lý để tạo tháng</span>
+                  Mở khóa quản lý
                 </button>
               )}
 
@@ -662,10 +677,13 @@ export function App() {
                 type="button"
                 disabled={refreshing}
                 onClick={() => void loadData({ isRefresh: true })}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-teal-400 hover:text-teal-700 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] px-3.5 py-2 text-xs font-medium text-[var(--color-foreground)] hover:border-[var(--color-secondary)] disabled:opacity-55"
               >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-                <span>Làm mới dữ liệu</span>
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>Làm mới</span>
               </button>
             </div>
           </div>
@@ -705,29 +723,31 @@ export function App() {
         onCreate={handleCreateMonth}
       />
 
-      {/* Toast Notification */}
+      {/* Toast */}
       {toast && (
-        <div className="fixed right-4 bottom-4 z-50 max-w-sm">
+        <div role="status" aria-live="polite" className="fixed right-4 bottom-4 z-50 max-w-sm">
           <div
-            className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-semibold shadow-lg ${
+            className={`flex items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg ${
               toast.type === 'success'
-                ? 'border-emerald-200 bg-emerald-600 text-white dark:border-emerald-700'
-                : 'border-rose-200 bg-rose-600 text-white dark:border-rose-700'
+                ? 'border-[var(--color-accent-border)] bg-[var(--color-card)] text-[var(--color-foreground)]'
+                : 'border-[var(--color-destructive-border)] bg-[var(--color-destructive-tint)] text-[var(--color-destructive)]'
             }`}
           >
-            {toast.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
-            ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
-            )}
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                toast.type === 'success'
+                  ? 'bg-[var(--color-accent)]'
+                  : 'bg-[var(--color-destructive)]'
+              }`}
+            />
             <span className="flex-1">{toast.text}</span>
             <button
               type="button"
               onClick={() => setToast(null)}
-              className="rounded p-0.5 hover:bg-white/20"
+              className="rounded p-0.5 opacity-70 hover:opacity-100"
               aria-label="Đóng thông báo"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>

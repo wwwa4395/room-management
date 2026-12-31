@@ -1,6 +1,7 @@
-import { Droplets, ShieldCheck, User, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { ADMIN_MEMBER, isWaterManager, MEMBERS } from '../constants/room';
 import type { MemberName } from '../types';
+import { useModalA11y } from './useModalA11y';
 
 interface UserSelectModalProps {
   isOpen: boolean;
@@ -15,36 +16,52 @@ export function UserSelectModal({
   onSelect,
   onClose,
 }: UserSelectModalProps) {
+  const dialogRef = useModalA11y(isOpen, currentUser ? onClose : undefined);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && currentUser && onClose) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-select-title"
+        className="w-full max-w-sm rounded-2xl border border-[var(--color-border)] bg-[var(--color-card)] p-5 shadow-lg sm:p-6"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold tracking-wider text-teal-600 uppercase dark:text-teal-400">
+            <p className="text-[11px] font-semibold tracking-wider text-[var(--color-secondary)] uppercase">
               Phòng 1204
             </p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900 dark:text-white">
-              Chọn tên của bạn
+            <h2
+              id="user-select-title"
+              className="mt-0.5 text-base font-semibold text-[var(--color-foreground)]"
+            >
+              Chọn thành viên
             </h2>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Không cần mật khẩu. Hệ thống sẽ ghi nhớ tên trên thiết bị này và bạn có thể đổi bất cứ lúc nào.
-            </p>
           </div>
           {currentUser && onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              aria-label="Đóng"
+              className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--color-muted-foreground)] hover:bg-[var(--color-muted)] hover:text-[var(--color-foreground)]"
+              aria-label="Đóng hộp thoại chọn thành viên"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-2">
+        <div className="mt-4 divide-y divide-[var(--color-divider)] overflow-hidden rounded-xl border border-[var(--color-border)]">
           {MEMBERS.map((member) => {
             const isSelected = currentUser === member;
             const isAdmin = member === ADMIN_MEMBER;
@@ -55,52 +72,16 @@ export function UserSelectModal({
                 key={member}
                 type="button"
                 onClick={() => onSelect(member)}
-                className={`group flex flex-col items-start rounded-xl border p-3.5 text-left transition-all ${
+                className={`flex min-h-11 w-full items-center justify-between px-4 py-2.5 text-left text-sm transition ${
                   isSelected
-                    ? 'border-teal-500 bg-teal-50/80 ring-2 ring-teal-500/20 dark:border-teal-400 dark:bg-teal-950/50'
-                    : 'border-slate-200 bg-slate-50/60 hover:border-teal-400 hover:bg-white dark:border-slate-800 dark:bg-slate-800/40 dark:hover:border-teal-500/60 dark:hover:bg-slate-800'
+                    ? 'bg-[var(--color-primary-tint)] font-semibold text-[#1E40AF] dark:text-[#93C5FD]'
+                    : 'bg-[var(--color-card)] text-[var(--color-foreground)] hover:bg-[var(--table-row-hover)]'
                 }`}
               >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold ${
-                        isSelected
-                          ? 'bg-teal-600 text-white'
-                          : 'bg-slate-200/80 text-slate-700 group-hover:bg-teal-100 group-hover:text-teal-700 dark:bg-slate-700 dark:text-slate-200 dark:group-hover:bg-teal-900/60 dark:group-hover:text-teal-300'
-                      }`}
-                    >
-                      {member.charAt(0)}
-                    </span>
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      {member}
-                    </span>
-                  </div>
-                  {isSelected && (
-                    <span className="h-2 w-2 rounded-full bg-teal-500" />
-                  )}
-                </div>
-
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {isAdmin && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                      <ShieldCheck className="h-3 w-3" />
-                      Quản lý
-                    </span>
-                  )}
-                  {isWater && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/40 dark:text-sky-300">
-                      <Droplets className="h-3 w-3" />
-                      Nước uống
-                    </span>
-                  )}
-                  {!isAdmin && !isWater && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-slate-200/70 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-700/70 dark:text-slate-300">
-                      <User className="h-3 w-3" />
-                      Thành viên
-                    </span>
-                  )}
-                </div>
+                <span>{member}</span>
+                <span className="text-[11px] font-normal text-[var(--color-muted-foreground)]">
+                  {isAdmin ? 'Quản lý' : isWater ? 'Nước uống' : ''}
+                </span>
               </button>
             );
           })}
